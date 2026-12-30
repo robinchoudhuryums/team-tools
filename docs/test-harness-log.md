@@ -5859,3 +5859,10 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - jsdom has no canvas, so finding and cutting out cards is pinned in Node over drawn pixel arrays (`bcPixels_`), and end to end only in the bench and the three `intake-card-photo-*` screenshots, which draw a real photo and stand in only for the reader.
 - The harness's own image stand-ins have no size; the reader falls back to one plain read for them, which keeps the older drives' call counts true.
 - Two lessons. The first longer insurer list matched "MEDICAL" on every Medicare card, and only the bench showed it. And a set you tune on stops measuring: ten photos were drawn afterwards and measured before any fix.
+
+## 28post follow-ons Batch 1 — payroll and missed emails (2026-12-30)
+
+- `autoContract_` stubs `digestWindow_` (the previous workday) and `stampDigestTold_` (nothing), so a pin about something else sees the window it always did. `foWin_` loads the real ones over one map and a clock you set, and drives several days in a row.
+- A fixture's `generateExportSheet_` error needs `nothingToExport: true` to be "nothing to send"; without it the export failed.
+- Anything that drives the closing rule stubs `drSendMarks_` (`{urgent, sentAgain}`), not `drUrgentSet_`.
+- V8's `new Date('nonsense:00Z')` is a real date in 2000, so a mock `parseDate` has to refuse what it does not know, as Apps Script's does.

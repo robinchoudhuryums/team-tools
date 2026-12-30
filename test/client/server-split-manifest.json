@@ -7173,6 +7173,44 @@
     "intakeBuildAcctBodyHtml_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-29",
+   "why": "28post follow-ons Batch 1: the told stamps, storedText_, drSendMarks_",
+   "added": [
+    "DIGEST_REACH_DAYS",
+    "digestToldKey_",
+    "digestWindowStart_",
+    "digestWindow_",
+    "drSendMarks_",
+    "stampDigestTold_",
+    "storedText_"
+   ],
+   "removed": [],
+   "changed": [
+    "adpRowAdjReason_",
+    "deptRequestsOverdueOpen_",
+    "drCloseAtMs_",
+    "drCloseOlderThan_",
+    "drClosePlan_",
+    "drSinceMs_",
+    "drUrgentMark_",
+    "drUrgentSet_",
+    "emailFromCallNote",
+    "generateExportSheet_",
+    "getDeptRequests",
+    "getMyPunchAdjustRequests",
+    "managerGetPendingAdjustments",
+    "payStmtAdjustments_",
+    "previewOldDeptRequests",
+    "punchAdjustDecideAll_",
+    "runDailyExportCheck",
+    "sendAutomatedExport_",
+    "sendCallNotesUrgentDigest",
+    "sendDeptRequestReminderDigest",
+    "sendManagerDailyBrief"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -8201,6 +8239,11 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "0d38e2d7532af187"
+  },
+  "DIGEST_REACH_DAYS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "0541f783ff9c2d7d"
   },
   "DR": {
    "file": "00_config.js",
@@ -11720,7 +11763,7 @@
   "adpRowAdjReason_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "1c8965ced0964ba1"
+   "sha": "26002f485a76221d"
   },
   "adpRowConfirmed_": {
    "file": "20_timeclock.js",
@@ -13335,7 +13378,7 @@
   "deptRequestsOverdueOpen_": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "7108a8838ad9828d"
+   "sha": "fb6b1bf85c6bad61"
   },
   "deriveFlagType_": {
    "file": "30_callnotes.js",
@@ -13386,6 +13429,21 @@
    "file": "10_core.js",
    "kind": "function",
    "sha": "068bfda61a36e1f1"
+  },
+  "digestToldKey_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "6502dd396cb06282"
+  },
+  "digestWindowStart_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "7d60eb36f7ae2bcf"
+  },
+  "digestWindow_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "39d68e93c8615c8c"
   },
   "doGet": {
    "file": "10_core.js",
@@ -13470,7 +13528,7 @@
   "drCloseAtMs_": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "7a4d4a79b55386e7"
+   "sha": "f5d3c401e459ab21"
   },
   "drCloseAuditNote_": {
    "file": "50_deptrequests.js",
@@ -13485,12 +13543,12 @@
   "drCloseOlderThan_": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "8d7dc35a45b6c0fc"
+   "sha": "4173fee9e05f98c8"
   },
   "drClosePlan_": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "b0a3a3e7d94d37a0"
+   "sha": "274a8b6771bda289"
   },
   "drClosedUnconfirmed_": {
    "file": "50_deptrequests.js",
@@ -13737,6 +13795,11 @@
    "kind": "function",
    "sha": "d6323cdc6ccc65fe"
   },
+  "drSendMarks_": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "3f3d98c5f4ca20cb"
+  },
   "drSendResolvedReply_": {
    "file": "50_deptrequests.js",
    "kind": "function",
@@ -13755,7 +13818,7 @@
   "drSinceMs_": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "00ef23ecf1eddf97"
+   "sha": "33291e87adba1193"
   },
   "drSlaAdminView_": {
    "file": "50_deptrequests.js",
@@ -13820,7 +13883,7 @@
   "drUrgentMark_": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "50cd6bebb51192db"
+   "sha": "1ff3031090c50587"
   },
   "drUrgentNoteStates_": {
    "file": "50_deptrequests.js",
@@ -13830,7 +13893,7 @@
   "drUrgentSet_": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "2d5bfe4906ad1103"
+   "sha": "84e63d71e6b172c2"
   },
   "drUrgentWordHtml_": {
    "file": "50_deptrequests.js",
@@ -13870,7 +13933,7 @@
   "emailFromCallNote": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "833f45b303e7e26f"
+   "sha": "61120e30a92f2f98"
   },
   "empClockNudgesOff_": {
    "file": "20_timeclock.js",
@@ -14480,7 +14543,7 @@
   "generateExportSheet_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "7c1b0b8e814e0bc6"
+   "sha": "5147b69ded10894f"
   },
   "generateFormToken_": {
    "file": "61_forms.js",
@@ -14750,7 +14813,7 @@
   "getDeptRequests": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "5f067d39b2976893"
+   "sha": "a10cec133e616ee8"
   },
   "getDeptRequestsSS_": {
    "file": "50_deptrequests.js",
@@ -15090,7 +15153,7 @@
   "getMyPunchAdjustRequests": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "41b73ff7f5561315"
+   "sha": "cd3e071b84c25e71"
   },
   "getMyQaReviewAudioChunk": {
    "file": "90_qa.js",
@@ -17230,7 +17293,7 @@
   "managerGetPendingAdjustments": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "175931fe3250f8b6"
+   "sha": "3a33672b95003b69"
   },
   "managerGetReviewCandidates": {
    "file": "30_callnotes.js",
@@ -17975,7 +18038,7 @@
   "payStmtAdjustments_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "c776b336c1663ac9"
+   "sha": "f028ac1e3e3495bc"
   },
   "payStmtHolidays_": {
    "file": "20_timeclock.js",
@@ -18110,7 +18173,7 @@
   "previewOldDeptRequests": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "18756a539723cf38"
+   "sha": "92b9cdc598c26b79"
   },
   "previewPtoAccruals": {
    "file": "20_timeclock.js",
@@ -18170,7 +18233,7 @@
   "punchAdjustDecideAll_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "f435454e82ef611c"
+   "sha": "a917727fc43226ec"
   },
   "punchDayAdd_": {
    "file": "20_timeclock.js",
@@ -19275,7 +19338,7 @@
   "runDailyExportCheck": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "4b3aec5e5f6c9818"
+   "sha": "41e7df7e0d232389"
   },
   "runHourlyJobs": {
    "file": "10_core.js",
@@ -19565,7 +19628,7 @@
   "sendAutomatedExport_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "854a066a6ab8d17c"
+   "sha": "0e5500949fe97fde"
   },
   "sendAutomationHealthDigest": {
    "file": "10_core.js",
@@ -19580,7 +19643,7 @@
   "sendCallNotesUrgentDigest": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "8d926c10f9a90379"
+   "sha": "bbdf2dcbccf49100"
   },
   "sendCallNotesWeeklyDigests": {
    "file": "30_callnotes.js",
@@ -19600,7 +19663,7 @@
   "sendDeptRequestReminderDigest": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "265157dfc8ee6c1b"
+   "sha": "abc4bf5fd69a4bd9"
   },
   "sendEmployeeOverdueDocsEmail_": {
    "file": "20_timeclock.js",
@@ -19620,7 +19683,7 @@
   "sendManagerDailyBrief": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "6d7f15eb4b2ad4a6"
+   "sha": "d4473cfd2750f32c"
   },
   "sendManagerFlagDigest_": {
    "file": "30_callnotes.js",
@@ -20257,6 +20320,11 @@
    "kind": "function",
    "sha": "9323daab8e4c217c"
   },
+  "stampDigestTold_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "735b093cbc1c83d5"
+  },
   "stampOpenPunchCheck_": {
    "file": "20_timeclock.js",
    "kind": "function",
@@ -20276,6 +20344,11 @@
    "file": "10_core.js",
    "kind": "function",
    "sha": "ea812c853953326a"
+  },
+  "storedText_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "46869ac9091517fd"
   },
   "submitCallNote": {
    "file": "30_callnotes.js",

@@ -1351,6 +1351,11 @@ entry says which it is.
     lists anyone who clocked in and never out — corrected Cycle 28 F67). Turn it on when the India
     team starts punching in Team Tools. A rep sees the change on their next
     page load. Break reminders and the pay-week reminder are not affected.
+  - **`AUTOMATION_DIGEST_LAST_RUNS` gains `told:` keys (28post, 2026-12-29)** —
+    `told:urgent`, `told:deptReqReminder` and the same with `:apart` (the
+    managers the daily brief does not reach): when the managers were last told.
+    After a run that failed, the next email starts there. Auto-managed;
+    deleting one makes the next email start at the previous workday.
   - **`AUTOMATION_DIGEST_LAST_RUNS` gains one key**, `coachingRecapThrough` —
     where the coaching recap's window last ended, kept apart from its
     heartbeat so a skipped Friday does not shorten the next recap.
@@ -3256,7 +3261,9 @@ entry says which it is.
   a patient, so it is one more reason to set `DEPT_REQUESTS_SS_ID` to the
   Intake spreadsheet: while that is unset the tab is made in the ADP / payroll
   spreadsheet. **`DeptRequestUrgent`** (Timestamp, RequestId, Urgent, By — ids
-  only) says which requests are urgent; the latest row per request wins. While
+  only) says which requests are urgent; the latest row per request wins. Since
+  28post FO-28-91 every re-send adds a row too: its time is what the automatic
+  closing counts from. While
   it cannot be read the Dept Requests list shows an error, nothing can be
   marked resolved and the hourly reply check fails its run (Admin → System says
   so); with no tab at all, nothing is urgent. **Tell the team and the

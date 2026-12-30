@@ -8755,9 +8755,9 @@ pick them up without re-deriving the context.
     workday at the mailing hour, so a late run may name one twice, never skip it.
   - **The clean-up is a button, not a migration.** A manager sees the count per
     department first; it closes 300 a call and the page asks again until none is left.
-  - **Known limits:** a re-send of the same note keeps the first send's date
-    (FO-28-91); a mailing that fails is not repeated, so what became late that
-    day is counted the next morning, not named (FO-28-92).
+  - **The two known limits are fixed** (a re-send kept the first send's date; a
+    failed mailing's news was only counted next time) — see
+    [28post follow-ons Batch 1](#p28-fo1).
 - <a id="p28-bb"></a>**28post Batch B: Reference and Intake, five small fixes from use (operator 2026-12-29).**
   - **"Deleting…" is kept by article id, not on the button.** The reader is
     drawn again whenever an article opens, so a flag on the button would be lost
@@ -8821,6 +8821,38 @@ pick them up without re-deriving the context.
   - **Not done:** reading a number under glare, or print too small to see. The bench
     holds one of each, and the page says to retake the photo. Running the
     reader off the page's own thread stays on the roadmap (ST5b).
+- <a id="p28-fo1"></a>**28post follow-ons Batch 1: payroll exports that could not be built, and emails nobody got (FO-28-6, -9, -12, -18, -68, -91, -92; FO-26-88 closed; operator 2026-12-29).**
+  - **A digest starts where the last one was DELIVERED.** The urgent digest, the
+    daily brief and the past-SLA mail started at the previous workday, so what
+    came up on a day the mail failed was in no email. Each now records when the
+    managers were last told, and the next one reaches back to it, 14 days at
+    most. A record of deliveries was chosen over a list of failures because it
+    also covers a run that was killed or never started. A quiet run counts as
+    told; a failed one, a skipped day and an unread source do not. A digest that
+    went out with some rep Sheets unread does count: it named them, and one Sheet
+    that never opens would otherwise repeat two weeks of notes every day.
+  - **The brief's readers and the others have separate records.** A manager who
+    turned the brief off is told by the separate digest. One record would let
+    either success hide the other's failure.
+  - **Missed clock-outs are left alone.** After a brief that fails, that job's
+    own summary goes to every manager the same day.
+  - **An export that could not be built is a failed export.** Only "no employees"
+    and "no punches" are marked as nothing to export; any other answer from the
+    builder, one added later included, fails.
+  - **Owed means nobody has it.** When only the attachment failed, the managers
+    were sent the finished Sheet and told not to run it again, and then asked
+    every day to export it by hand. That run still fails; the period is not owed.
+    So no "mark as handled" button was needed.
+  - **A re-send restarts the 30 days, not the clock.** The department was asked
+    again, so the request closes 30 days after that. Its age and SLA still count
+    from the first send. The time is a row in `DeptRequestUrgent`, which every
+    re-send now writes: a new DeptRequests column could write over an operator's
+    own (DR1's rule). A re-send made before this ships is not on record.
+  - **A reason that became a date reads as a date.** What was typed ("12/5",
+    "8:05") cannot be recovered from the cell, so nothing is repaired.
+  - **FO-26-88 was not a defect.** Day Edit is the only manager view behind
+    `getEmployeeTimesheetForManager`; its days are at most 30 old, and the archive
+    holds none under 120. A pin fails if that stops being true.
 - <a id="p26-r8"></a>**26post R8: the missed clock-out alert in the managers' morning, the handbook's reminders on workdays, assignment → resolution time for managers, a member's first name in a thank-you, a Q43 entry that is not neurological offered out, and Sync from Drive only where it can run (operator 2026-12-03 — FO-26-32, -31, -36, -46, -21 and the Spanish courtesy names).**
   - **The alert's hour is the managers' (FO-26-32).** `sendDailyMissedPunchAlerts`
     ran at 6 am IST — the managers' previous evening. Its trigger now runs at

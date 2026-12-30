@@ -771,7 +771,8 @@ is ticked, and its confirm and toast give the days (INV-545); the payroll
 export lists holiday hours only for holidays up to today and names the ones
 still to come; a failed automated export is a failed Daily export check on the
 health dot, and stays one until that period is exported by hand (INV-547,
-FO-28-7); an adjustment reason is stored as text in the request
+FO-28-7) — one that could not be built included, and one whose finished Sheet
+the managers were sent left out ([28post](design-decisions.md#p28-fo1)); an adjustment reason is stored as text in the request
 queue and the archive. Training & Employee Docs — a PDF document's Sign opens
 only when every page is drawn (INV-546). Intake — an amendment in progress
 survives a reload — see [c28-batch-2](design-decisions.md#c28-batch-2).
@@ -796,6 +797,7 @@ inside it, on a note and on each row; an email a manager turned off is left
 out of their brief; a manager who turned the brief off is sent the separate
 morning digests they left on (INV-551). After a brief that failed, the
 separate digests send on the next workday even across a weekend (INV-552).
+Each of them reaches back to the last email that was delivered (INV-636).
 Admin → System — a job whose last run stamped a failure reads Failed, or Ran
 in part, in the Automation jobs table (INV-489); a delivery log that could not
 be written is a finding on the health dot for 48 hours (INV-265). Stats — the

@@ -2183,7 +2183,7 @@ function payStmtAdjustments_(rows, empId, start, end) {
       time: normalizeTime_(r[PAR.REQ_TIME]).trim().substring(0, 5),
       endTime: resume ? normalizeTime_(r[PAR.END_TIME]).trim().substring(0, 5) : '',
       action: action,
-      reason: String(r[PAR.REASON] || '').slice(0, 500),
+      reason: storedText_(r[PAR.REASON]).slice(0, 500),
       status: String(r[PAR.STATUS] || '').trim(),
       submittedAt: normalizeAuditTs_(r[PAR.SUBMITTED_AT]),
     });
@@ -6735,7 +6735,11 @@ function runDailyExportCheck() {
     const ran = function (cycle, range, res) {
       const failed = !!(res && res.failed);
       const message = failed ? String(res.message || 'an export failed') : '';
-      results.push({ key: exportOwedKey_(cycle, range), failed: failed, message: message });
+      // FO-28-12 (28post): owed means "nobody has this export". When only the
+      // attachment failed, the managers were sent the finished Sheet and told
+      // not to run it again — keeping it owed asked them, every day, to export
+      // it by hand. This run still ends failed.
+      results.push({ key: exportOwedKey_(cycle, range), failed: failed && !res.sheetSent, message: message });
       if (failed) failures.push(message);
     };
     for (let k = day.daysBack - 1; k >= 0; k--) {
@@ -6984,8 +6988,10 @@ function payWeekReminder_(cycle, todayIso, anchor, holidays) {
 }
 /** P1 — one rep's pay-week reminder for their own today: their cycle and
  *  anchor (getEmployeeInfo_'s empPayCycle_, the org anchor for biweekly) and
- *  the company calendar around today. A calendar that cannot be read is no
- *  holidays — the day is then a Monday, which is the safe direction. */
+ *  the company calendar around today. A company calendar that cannot be read
+ *  is the FEDERAL list (companyHolidayMap_), so the day can move past a
+ *  federal holiday the company works — a day late, never a day nobody is told
+ *  (FO-28-68). No holidays at all only if that fails too. */
 function payWeekForEmp_(emp, todayIso) {
   let hol = {};
   try { hol = companyHolidayMap_(addDaysIso_(todayIso, -40), addDaysIso_(todayIso, 40)) || {}; } catch (e) { hol = {}; }
@@ -7376,6 +7382,10 @@ function sendAutomatedExport_(payCycleFilter, range, subjectPrefix) {
   try {
     const result = generateExportSheet_(range.start, range.end, payCycleFilter);
     if (!result.error) createdSheet = result;
+    // FO-28-6 (28post): an export that could not be BUILT (the cold archive
+    // unreadable, no header rows) is a failed payroll export — it used to be
+    // mailed as "Nothing to send" and end the check `ok`.
+    if (result.error && !result.nothingToExport) throw new Error(result.error);
     if (result.error) {
       appSendMail_({
         to: recipients.join(','),
@@ -7435,7 +7445,7 @@ function sendAutomatedExport_(payCycleFilter, range, subjectPrefix) {
     const why = String((err && err.message) || err);
     Logger.log(`sendAutomatedExport_(${payCycleFilter}) failed: ` + why);
     writeAuditLog_(_SYSTEM_AUDIT_EMP_, 'AdpExportAuto', rangeLabel, '', false, 0,
-      `${payCycleFilter} EXCEPTION: ${why}`);
+      `${payCycleFilter} EXCEPTION: ${why}` + (createdSheet ? ` → Sheet created: ${createdSheet.fileId}` : ''));
     let mailError = '';
     try {
       appSendMail_({
@@ -7463,7 +7473,10 @@ function sendAutomatedExport_(payCycleFilter, range, subjectPrefix) {
           { accent: CN_EMAIL_PALETTE.danger, subLabel: 'Payroll', statusLabel: 'Failed' }),
       });
     } catch (e) { mailError = String((e && e.message) || e) || 'unknown error'; }
-    return { failed: true, message: automatedExportFailure_(payCycleFilter, range, why, !!createdSheet, mailError) };
+    // FO-28-12: the Sheet exists and the managers have its link — the run is
+    // still failed, but the period is not owed (runDailyExportCheck).
+    return { failed: true, sheetSent: !!createdSheet && !mailError,
+             message: automatedExportFailure_(payCycleFilter, range, why, !!createdSheet, mailError) };
   }
 }
 /** PURE (Node-pinned) — Cycle 28 F68: one failed export in words, for the run
@@ -7576,7 +7589,8 @@ function generateExportSheet_(startDate, endDate, cycleFilter) {
       }
     }
     employeeCount = allowedIds.size;
-    if (employeeCount === 0) return { error: `No ${cycleFilter} employees configured.` };
+    // FO-28-6: `nothingToExport` marks the two answers that are not a failure.
+    if (employeeCount === 0) return { error: `No ${cycleFilter} employees configured.`, nothingToExport: true };
   }
 
   const matched = [];
@@ -7623,7 +7637,7 @@ function generateExportSheet_(startDate, endDate, cycleFilter) {
 
   if (matched.length === 0) {
     return { error: `No punches found between ${startDate} and ${endDate}` +
-                    (cycleFilter ? ` for ${cycleFilter} employees.` : '.') };
+                    (cycleFilter ? ` for ${cycleFilter} employees.` : '.'), nothingToExport: true };
   }
   if (!cycleFilter) employeeCount = seenIds.size;
   // 26post P2 (operator 2026-12-09): the holiday credits in the range — typed
@@ -9691,7 +9705,20 @@ function adpSetAdjReason_(sheet, rowIndex, reason) {
 /** PURE (Node-pinned) — P1: an adjusted Timesheet row's reason, '' for none or a row that is not an adjustment. */
 function adpRowAdjReason_(row) {
   if (!row || String(row[ADP.COMMENTS] || '').indexOf('ADJ-') !== 0) return '';
-  return String(row[ADP.ADJ_REASON] == null ? '' : row[ADP.ADJ_REASON]).trim().slice(0, ADP_ADJ_REASON_MAX);
+  return storedText_(row[ADP.ADJ_REASON]).trim().slice(0, ADP_ADJ_REASON_MAX);
+}
+/** FO-28-9 (28post) — free text read back from an ADP-sheet cell. A reason
+ *  typed as "12/5" or "8:05" before its column was plain text (Cycle 28 F38)
+ *  was stored as a Date, and read back as "Sat Dec 05 2026 00:00:00 GMT…" on
+ *  the pay statement and in the decision email. Such a cell reads as the date
+ *  or the time it holds; what was typed is not recoverable. */
+function storedText_(v) {
+  if (v == null) return '';
+  if (!(v instanceof Date)) return String(v);
+  if (isNaN(v.getTime())) return '';
+  const tz = adpSheetTz_();
+  if (Number(Utilities.formatDate(v, tz, 'yyyy')) < 1901) return Utilities.formatDate(v, tz, 'H:mm');   // a time alone is stored on 1899-12-30
+  return Utilities.formatDate(v, tz, Utilities.formatDate(v, tz, 'HH:mm') === '00:00' ? 'M/d/yyyy' : 'M/d/yyyy H:mm');
 }
 /** PURE (Node-pinned) — is this Timesheet row marked inferred? A CONFIRMED
  *  row is not: its time has been checked by a manager (DQ3). */
@@ -10045,7 +10072,7 @@ function getMyPunchAdjustRequests() {
         date: normalizeDate_(rows[i][PAR.DATE]),
         punchType: String(rows[i][PAR.PUNCH_TYPE]).trim(),
         time: normalizeTime_(rows[i][PAR.REQ_TIME]).trim().substring(0, 5),
-        reason: String(rows[i][PAR.REASON] || ''),
+        reason: storedText_(rows[i][PAR.REASON]),
         action: parAction_(rows[i][PAR.ACTION]),
         breakIntent: breakIntentNorm_(rows[i][PAR.BREAK_TARGET]),   // TC-02
         status: String(rows[i][PAR.STATUS]).trim(),
@@ -10094,7 +10121,7 @@ function managerGetPendingAdjustments() {
         date: normalizeDate_(rows[i][PAR.DATE]),
         punchType: String(rows[i][PAR.PUNCH_TYPE]).trim(),
         time: normalizeTime_(rows[i][PAR.REQ_TIME]).trim().substring(0, 5),
-        reason: String(rows[i][PAR.REASON] || ''),
+        reason: storedText_(rows[i][PAR.REASON]),
         // B3: the manager must see WHICH kind of request this is — a resume
         // converts an existing clock-out and leaves an unpaid gap, which is a
         // materially different decision from adding a missed punch.
@@ -10176,7 +10203,7 @@ function punchAdjustDecideAll_(reqIds, newStatus) {
       const date = normalizeDate_(rows[i][PAR.DATE]);
       const punchType = String(rows[i][PAR.PUNCH_TYPE]).trim();
       const reqTime = normalizeTime_(rows[i][PAR.REQ_TIME]).trim().substring(0, 5);
-      const reason = String(rows[i][PAR.REASON] || '');
+      const reason = storedText_(rows[i][PAR.REASON]);
       // B3: '' on a legacy row means the ordinary punch write.
       const action = parAction_(rows[i][PAR.ACTION]);
       if (newStatus === 'Approved') {

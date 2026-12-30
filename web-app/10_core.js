@@ -4840,6 +4840,43 @@ function stampDigestLastRun_(key, at, skipWhy) {
   } catch (e) { /* heartbeat is best-effort */ }
   finally { if (locked) { try { lock.releaseLock(); } catch (_) {} } }
 }
+/** The key for "when were the managers last TOLD" of a stream (FO-28-18 /
+ *  FO-28-92, 28post) — a delivery, or a run that read it and had nothing to
+ *  say; never a failed send, a skip day or a dead trigger. `apart` is the same
+ *  for the managers the daily brief does not reach (briefStandDown_). */
+function digestToldKey_(key, apart) { return 'told:' + key + (apart ? ':apart' : ''); }
+/** Stamp them. Everyone told → both; the brief tells only the managers it
+ *  covers → 'brief'; a digest sent only to the rest, or with nobody apart to
+ *  send to → 'apart'. A lost stamp widens the next window: a repeat, not a gap. */
+function stampDigestTold_(key, who) {
+  if (who !== 'apart') stampDigestLastRun_(digestToldKey_(key));
+  if (who !== 'brief') stampDigestLastRun_(digestToldKey_(key, true));
+}
+/** PURE (Node-pinned) — where a digest's window starts: the previous workday,
+ *  or the day the managers were last told when that is earlier (g115: the
+ *  window starts where the last run ENDED), at most DIGEST_REACH_DAYS back. */
+function digestWindowStart_(sinceIso, toldIso, todayIso) {
+  if (!sinceIso || !toldIso || toldIso >= sinceIso) return sinceIso;
+  const floor = addDaysIso_(todayIso, -DIGEST_REACH_DAYS);
+  return toldIso < floor ? (floor < sinceIso ? floor : sinceIso) : toldIso;
+}
+/** This run's window for a stream: `day` is mailRunToday_'s answer. {since,
+ *  toldMs} — toldMs (0 when not known) for a caller that counts from the hour.
+ *  Nothing recorded, or a record that cannot be read: the previous workday. */
+function digestWindow_(key, day, apart) {
+  try {
+    const map = JSON.parse(PropertiesService.getScriptProperties().getProperty(DIGEST_LAST_RUN_PROP) || '{}') || {};
+    const raw = String(map[digestToldKey_(key, apart)] || '');
+    if (!raw) return { since: day.since, toldMs: 0 };
+    const told = Utilities.parseDate(raw, CONFIG.TIMEZONE, 'yyyy-MM-dd HH:mm:ss');
+    const toldIso = Utilities.formatDate(told, CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE, 'yyyy-MM-dd');
+    const since = digestWindowStart_(day.since, toldIso, day.today);
+    return { since: since, toldMs: toldIso < since ? 0 : told.getTime() };
+  } catch (e) {
+    console.warn('digestWindow_(' + key + '): the last delivery could not be read: ' + e.message);
+    return { since: day.since, toldMs: 0 };
+  }
+}
 /** PURE (Node-pinned; Cycle 28 F17) — why the digest's LAST heartbeat sent
  *  nothing ('weekend' / 'company holiday'), or ''. The skip mark describes the
  *  heartbeat only while it carries the heartbeat's own stamp: a later run
@@ -5195,7 +5232,10 @@ function sendManagerDailyBrief() {
     }
     const todayIso = day.today;
     // …and the first brief after one reaches back to the last day it went out.
-    const dateRange = { start: day.since, end: todayIso };
+    // FO-28-18: …or to the last day the managers were told of urgent notes,
+    // when a brief that failed left a day nobody was told about.
+    const urgentWin = digestWindow_('urgent', day), deptWin = digestWindow_('deptReqReminder', day);
+    const dateRange = { start: urgentWin.since, end: todayIso };
 
     // Each source is best-effort so one broken store cannot cost a manager the
     // whole brief — but a source that fails must not simply VANISH from it.
@@ -5206,13 +5246,13 @@ function sendManagerDailyBrief() {
     // an automation error so the health panel and failure digest see it too.
     // F30 (Cycle 28): each failed source carries the stream it belongs to
     // (BRIEF_STREAMS), so a manager's brief names only the ones they want.
-    const failedSources = [], failedTyped = [];
+    const failedSources = [], failedTyped = [], unread = {};
     const fail = function (label, type) { failedSources.push(label); failedTyped.push({ label: label, type: type }); };
     const src = function (label, type, fn) {
       try { return fn() || []; }
       catch (e) {
         Logger.log('brief: ' + label + ' source failed: ' + e.message);
-        fail(label, type);
+        fail(label, type); unread[type] = true;
         return [];
       }
     };
@@ -5232,7 +5272,7 @@ function sendManagerDailyBrief() {
     const oneOnOnes   = src('1-on-1s due', 'trainingOverdue', function () { return coachOneOnOnesDueByManager_(todayIso); });   // Batch F — {managerEmail: due[]}
     // 28post Batch A: the same split as the standalone reminder — newly late and
     // urgent are listed, the rest counted (drOverdueSplit_).
-    const deptLate    = drOverdueSplit_(src('overdue department requests', 'deptReqReminder', function () { return deptRequestsOverdueOpen_(drSinceMs_(day.since, MANAGER_BRIEF_HOUR)); }));
+    const deptLate    = drOverdueSplit_(src('overdue department requests', 'deptReqReminder', function () { return deptRequestsOverdueOpen_(drSinceMs_(deptWin.since, MANAGER_BRIEF_HOUR, deptWin.toldMs)); }));
     const deptOverdue = deptLate.listed;
 
     let sent = 0, sendFailed = 0, lastSendError = '';
@@ -5276,6 +5316,13 @@ function sendManagerDailyBrief() {
     // F32 (Cycle 28): two stamps — the heartbeat (the run is alive) and the
     // delivery beat the digests stand down on, which a skip day cannot make.
     if (!sendFailed) { stampDigestLastRun_('managerBrief'); stampDigestLastRun_('managerBriefSent'); }
+    // FO-28-18: and what it told them of, per stream it could read. The missed
+    // clock-outs need none: after a brief that failed, that job's own summary
+    // goes to every manager the same day.
+    if (!sendFailed) ['flagDigests:urgent', 'deptReqReminder:deptReqReminder'].forEach(function (x) {
+      const p = x.split(':');
+      if (!unread[p[0]]) stampDigestTold_(p[1], 'brief');
+    });
     Logger.log('sendManagerDailyBrief: managersEmailed=' + sent +
       ' missed=' + missed.length + ' urgent=' + urgent.length +
       ' training=' + training.length + ' docs=' + docs.length +

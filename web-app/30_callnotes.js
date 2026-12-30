@@ -3132,11 +3132,12 @@ function emailFromCallNote(noteId, emailPayload, expectedBodyHash) {
     // we skip the append and just audit the re-notification. Surfaced in
     // Call Notes → Dept Requests with elapsed/resolution-time tracking.
     // 28post Batch 3: the request's urgency first — it decides how it can be
-    // resolved. The email is out, so a mark that fails is a warning, said.
+    // resolved. A re-send always writes its row (FO-28-91: the closing age
+    // counts from when the department was last asked). The email is out, so a mark that fails is a warning, said.
     let urgentUnmarked = false;
     const unmarkedMsg = 'The email says URGENT, but the request could not be marked urgent in Team Tools, so it is not listed first and can be resolved without a comment.';
     if (drTrackable) {
-      try { drUrgentMark_(drId, selections.urgent, emp.email || getActiveUserEmail_() || ''); }
+      try { drUrgentMark_(drId, selections.urgent, emp.email || getActiveUserEmail_() || '', !!drExistingId); }
       catch (uErr) {
         urgentUnmarked = !!selections.urgent;
         console.warn('emailFromCallNote: the urgent mark failed (reqId=' + drId + '): ' + uErr.message);
@@ -5050,6 +5051,7 @@ function sendCallNotesUrgentDigest() {
     const stand = briefStandDown_(managerBriefSuppressionActive_({ checkTrigger: true }), getManagerEmails_(), 'flagDigests', 'urgent', null);   // G3
     if (stand.covered.length && !stand.apart.length) {
       stampDigestLastRun_('urgent');
+      stampDigestTold_('urgent', 'apart');   // FO-28-18: nobody is apart from the brief, so nobody apart is owed
       Logger.log('Urgent digest: consolidated into the daily brief.');
       return { outcome: automationOutcome_('ok') };   // ST2: the decision ran clean
     }
@@ -5057,14 +5059,15 @@ function sendCallNotesUrgentDigest() {
     if (mgrEmails.length === 0) { Logger.log('No manager emails — skipping urgent digest.'); return { outcome: automationOutcome_('idle') }; }
     const now = new Date();
     const mgrTz = CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE;
-    // Cover the previous calendar day through today (manager tz) so nothing
-    // filed since roughly the last daily run is missed without persistent
-    // last-run state. A note may surface in two consecutive digests — benign: it
+    // Cover the previous workday through today (manager tz). A note may surface in two consecutive digests — benign: it
     // doubles as a reminder until its request is resolved (28post Batch 3) or, a
     // flag with no request, until it ages out of the window.
     // 26post R1: "the previous calendar day" is the last day this digest went
     // out — Friday, on a Monday — so a weekend's urgent notes are not lost.
-    const start = day.since;
+    // FO-28-18 (28post): …or the last day these managers were TOLD, when a run
+    // since then failed (digestWindow_).
+    const apartOnly = stand.covered.length > 0;
+    const start = digestWindow_('urgent', day, apartOnly).since;
     const end = day.today;
     const dateRange = { start, end };
 
@@ -5087,6 +5090,7 @@ function sendCallNotesUrgentDigest() {
       logDigestDelivery_('urgent', mgrEmails, 'empty', 0, 'no urgent notes');   // G3
     }
     stampDigestLastRun_('urgent');
+    stampDigestTold_('urgent', apartOnly ? 'apart' : 'all');
     Logger.log(`sendCallNotesUrgentDigest: urgent=${count}`);
     // ST2 (cycle 25 E1): sent with unreadable rep Sheets is a partial run.
     if (skipped.length) {
