@@ -63319,7 +63319,7 @@ test('FO-28-27 (Cycle 28 Batch 16): the day table\'s dash takes a colour that re
   const m = fs.readFileSync(path.join(__dirname, '../../web-app/tc/script_manager.html'), 'utf8');
   assert.ok(/\.tcal-dash \{ color: var\(--muted-2\); \}/.test(m), 'the dash is --muted-2 on the paper (AA there)');
   assert.ok(/:root\[data-mode="dark"\] \.tcal-row-warn \.tcal-dash, body\[data-mode="dark"\] \.tcal-row-warn \.tcal-dash \{ color: var\(--muted\); \}/.test(m), 'and --muted on a flagged row in dark mode');
-  assert.strictEqual((m.match(/class="tcal-dash"/g) || []).length, 4, 'the cell dash and the three activity dashes (FO-28-24 added one)');
+  assert.strictEqual((m.match(/class="tcal-dash"/g) || []).length, 4, 'the cell dash and the three activity dashes (FO-28-23 added one)');
   assert.ok(!/style="color:var\(--muted-2\)"[^>]*>—</.test(m), 'no dash keeps an inline colour the dark rule cannot reach');
 });
 

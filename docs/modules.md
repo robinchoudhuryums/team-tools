@@ -1175,6 +1175,9 @@ item and not for praise. A manager searches by words, or types a number: 10.19 l
 offers that part. The card shows them under **In the handbook**, to the manager and the rep, and each opens its section in
 the Reference drawer over the page. The server finds each one in the published handbook and keeps the handbook's own title;
 one it cannot find or check refuses the save by name (INV-624) — see [p28-b8](design-decisions.md#p28-b8).
+Since 2026-12-30 a search offers each section **whole**, first, with its parts under it, and a chapter can be linked: type
+10, Chapter 10 or Appendix C, or words in its name. A linked chapter opens as the list of its sections (INV-638,
+[p28-fo3](design-decisions.md#p28-fo3)).
 
 **28post Batch 9 (operator 2026-12-22):** Praise has a tick box, **Give the Positive review badge**, for a rep a customer
 named in a review. The team sees the badge and the month; what the manager wrote stays between the rep and managers. The

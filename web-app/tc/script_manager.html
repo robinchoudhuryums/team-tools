@@ -2248,7 +2248,7 @@ function tcalFlagsHtml_(r, dateIso) {
   var act = TEAMACT.cache[dateIso];
   // F37 (Cycle 28): only from a read that HOLDS the day (actDayHeld_).
   var held = actDayHeld_(act && act.reps ? act : null, dateIso);
-  // FO-28-23: nor on a weekend or a company holiday — nobody is due to be active
+  // FO-28-24: nor on a weekend or a company holiday — nobody is due to be active
   // then, and Day Edit (deFlagsHtml_) and the server's punch flags already skip them.
   var dow = new Date(String(dateIso) + 'T12:00:00Z').getUTCDay();
   if (dow === 0 || dow === 6 || (cal && cal.holidays && cal.holidays[dateIso])) held = false;
@@ -2462,7 +2462,7 @@ function tcalActRange_(reps) {
 function tcalActCellHtml_(id, dateIso) {
   var data = TEAMACT.cache[dateIso];
   if (!data) return TEAMACT.failed[dateIso] ? '<span class="tcal-dash">—</span>' : '<span class="tcal-act-n">…</span>';
-  // FO-28-24: a day the log never covered is not a rep who did nothing.
+  // FO-28-23: a day the log never covered is not a rep who did nothing.
   if (data.noLog) return '<span class="tcal-dash" title="No activity log for this day">—</span>';
   var v = data.reps && data.reps[id];
   var range = tcalActRange_(data.reps);
@@ -2486,7 +2486,7 @@ function tcalActNoteHtml_(dateIso) {
   if (!dateIso || dateIso > todayIso) return '';
   if (TEAMACT.failed[dateIso] && !TEAMACT.cache[dateIso]) return 'App activity could not be read for this day — reload to try again.';
   var data = TEAMACT.cache[dateIso];
-  // FO-28-24: no log yet is a fact about the log, said before the caption that explains bars nobody has.
+  // FO-28-23: no log yet is a fact about the log, said before the caption that explains bars nobody has.
   if (data && data.noLog) return 'No activity log for this day, so there is no app activity to show or check.';
   var r = data && tcalActRange_(data.reps);
   var span = r ? ' Bars run ' + deHourLabel_(r.h0) + '–' + deHourLabel_(r.h1) + ' for every rep.' : '';

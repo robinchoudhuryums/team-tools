@@ -5879,3 +5879,12 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - A `const` loaded into a sandbox cannot be changed by setting it on the context: `c.QA_ROW_RUN_GAP = 0` did nothing, quietly. Wrap the function that reads it.
 - The Spanish resolve tests judge a thread by the real open-request rule (`fo76Names_`), over a walk where every message is a request (`fo76Walks_`). They used to stub that rule open and the removed one shut.
 - `qa-stats-older-light-mobile` and `qa-upload-unlabelled-dark-mobile` draw the two new sentences. No fixture carries `truncated` for QA any more.
+
+## 28post follow-ons Batch 3 — screens that did not say what happened (2026-12-30)
+
+- `fo97Tree_` is a small handbook with two chapters and a Reference article whose department is not one of them. The id rule is run over one grid on both sides, page and server.
+- `cnCfgSaveToast_`'s merged path is driven through the real Config tab for six cards. Read a toast from an emptied stack: the stack caps and re-orders, so "the last one" was an older save's sticky toast.
+- The resolve order is driven by a fake sheet whose Nth write throws, not by reading the call order.
+- A break that put the closest title anywhere passed at first: the fixture listed the short title first. A sort needs a fixture in the wrong order.
+- `coaching-handbook-chapter-*` and `coaching-chapter-drawer-*` draw a chapter in the picker and in the drawer; they set the section list, since the shared fixture's tree has none of these chapters.
+- The 45-days-on run caught what a Wednesday hid: the R17 Team Punches test draws "today", and an activity flag is no longer drawn on a weekend. It now expects the flag on a working day and none on a weekend, by the viewer's own date (a run late on a US Sunday is already Monday in India).

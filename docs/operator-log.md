@@ -11,6 +11,16 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-30 — 28post follow-ons Batch 3 (screens that did not say what happened)
+
+Adds NO operator state. Only Team Tools needs a push and a New version. **What people will notice:**
+- Log coaching → Handbook sections: a search offers each section whole, first, with its parts under it. Type 10, Chapter 10 or Appendix C to link a whole chapter; the card opens the chapter's list of sections.
+- Intake: changing the images while a card is being read says the reading was stopped. Leaving the form and coming back no longer stops it.
+- Team Stats (a rep's view) says when transfers could not be read. My Stats and Team Stats say when a range is too large to keep, so it will be slow each time.
+- Team Punches flags nobody for no activity on a weekend or a company holiday, and says when a day has no activity log.
+- Admin → Config: when another admin changed the same card, it shows both after Save, with no reload. Deleting a letterhead shows a loader.
+- Admin → System: a job that finished in part reads "Ran in part", not "Failed". The call-data read-ahead is listed as a problem after four unfinished runs in a row: that means more Stats ranges are in use than an hour's run can read. If it stays, tell your developer.
+
 ## 2026-12-30 — 28post follow-ons Batch 2 (QA, Dept Requests and Spanish)
 
 Adds NO operator state. Only Team Tools needs a push and a New version. **What people will notice:**

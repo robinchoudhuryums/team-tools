@@ -18547,7 +18547,9 @@ test('26post R17 DOM: Team Punches shows a Philippines rep\'s flags under their 
   // The activity read lands: Sam's activity started 40 min after his clock-in.
   const reps = {}; reps.E1 = { hours: [0, 0, 0, 0, 0, 0, 0, 0, 0, 3], first: '09:26', last: '09:50', clicks: 3, keys: 1, hasCounts: true, activeMin: 20 };
   h.run.flushSuccess({ reps }, 'managerGetTeamActivity');
-  assert.ok(/App activity starts 40 min after clock-in/.test(flagsOf('E1').textContent), 'the activity flag joins once the read is in');
+  // FO-28-24: this test's day is today, and on a weekend an activity flag is not drawn (the server's own flag stays).
+  const wd = new Date(today + 'T12:00:00Z').getUTCDay();
+  assert.strictEqual(/App activity starts 40 min after clock-in/.test(flagsOf('E1').textContent), wd !== 0 && wd !== 6, 'the activity flag joins once the read is in — on a working day (' + today + ')');
   // Live Status: today's flags on Sam's line only.
   const line = (id) => doc.querySelector('.emp-card .de-open-btn[data-emp-id="' + id + '"]').closest('.emp-card').querySelector('.emp-status-line');
   assert.ok(/In 16 min late/.test(line('E1').textContent) && !line('E2').querySelector('.pflag'), 'today\'s flags on the Live Status line');

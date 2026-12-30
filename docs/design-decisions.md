@@ -8902,6 +8902,39 @@ pick them up without re-deriving the context.
     app puts only the configured copy address in CC, and that address is already
     recognised. Someone added later in a mail program is in no record the app could
     have made, and a signed-in person is recorded by their address either way.
+- <a id="p28-fo3"></a>**28post follow-ons Batch 3: a coaching link can be a whole section or a whole chapter, and screens that did not say what happened now do (FO-28-97, -17, -19, -23, -24, -28, -40, -41, -56, -93, -96; FO-26-74; operator 2026-12-30).**
+  - **A section is always offered whole, first, with its parts under it.** The
+    search ranks PARTS of the handbook, so "walkers" offered 2.5.1 and 2.5.2 and
+    not 2.5. Asked for each of the 154 sections by its own title, the picker
+    offered the whole section for 97, and for 37 as the first result; it now
+    does for all 154, and for 133 first.
+  - **A chapter is a link too, with no id of its own in the handbook.** Its id is
+    made from the name every one of its sections carries ("Chapter 10 — …" →
+    `man-ch-10`), by one rule on the page and on the server. It is valid while
+    the chapter has a published section. A handbook section cannot have that id.
+    The card opens the chapter's list of sections in the Reference drawer.
+  - **The section list re-sorts an answer, it does not ask again.** The list may
+    land after the search. What is held is drawn again with it; a second search
+    would cost a server call to learn nothing. Nothing is redrawn while the
+    keyboard is on a row.
+  - **An unfinished read-ahead is a failure only when it repeats.** One busy hour
+    is not (Cycle 28 F35). The fourth unfinished run in a row is, because then the
+    same windows are never read ahead and someone waits for them all day. The
+    count is in the cache: if it is lost, the warning comes late, never wrongly.
+  - **A rep is told that transfers could not be read, not why.** Managers see the
+    error. A deployment with no transfer tab says nothing to either, as before.
+  - **A range too large to keep says it will be slow each time (FO-26-74).** The
+    log was the only place that said so. The hint is on My Stats and Team Stats,
+    on a range, and names the remedy: a shorter one.
+  - **A merged Config save redraws its own card only.** "Reload to see both" cost
+    whatever was typed on the other cards. A card that was typed in while it saved
+    is left alone and keeps the old words. The Spanish and QA member cards already
+    showed both.
+  - **A single resolve writes in the bulk's order.** Status, the time and the
+    resolver are one write, the last. A write that fails before it leaves the
+    request open, so a retry works.
+  - **A card reading goes on when the form is only redrawn.** Leaving Intake and
+    coming back used to drop it. It stops when the images change, and says so.
 - <a id="p26-r8"></a>**26post R8: the missed clock-out alert in the managers' morning, the handbook's reminders on workdays, assignment → resolution time for managers, a member's first name in a thank-you, a Q43 entry that is not neurological offered out, and Sync from Drive only where it can run (operator 2026-12-03 — FO-26-32, -31, -36, -46, -21 and the Spanish courtesy names).**
   - **The alert's hour is the managers' (FO-26-32).** `sendDailyMissedPunchAlerts`
     ran at 6 am IST — the managers' previous evening. Its trigger now runs at
