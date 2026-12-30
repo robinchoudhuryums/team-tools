@@ -49646,10 +49646,57 @@ test('F54 (cycle 26): every reminder run records what it did, the sent list is w
   assert.strictEqual(rd.__props().HANDBOOK_REMINDERS_OUTCOME, undefined);
 });
 
-testNeedsDeps(['acorn'], 'F57 (cycle 26): the handbook push finds its script id (the environment, a local file, the committed file), refuses the placeholder by name, puts the committed file back whatever clasp does, and uses the same pinned clasp as Team Tools (driven: the script itself)', () => {
+/** A PATH with a stand-in `clasp` and `npx` first. Each writes its name and arguments
+ *  to calls.log; `clasp` answers --version with `version`, or fails when that is null
+ *  — which is how a machine with none looks to the push scripts, whatever this one has. */
+function claspOnPath_(version) {
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'clasppath-')), log = path.join(dir, 'calls.log');
+  const put = (name, body) => fs.writeFileSync(path.join(dir, name), '#!/bin/sh\n' + body, { mode: 0o755 });
+  const note = (name) => 'echo "' + name + ' $*" >> "' + log + '"\n';
+  put('clasp', (version == null ? 'exit 127\n' : 'if [ "$1" = "--version" ]; then echo "' + version + '"; exit 0; fi\n') + note('clasp'));
+  put('npx', note('npx'));
+  return { PATH: dir + path.delimiter + process.env.PATH, calls: () => { const c = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim() : ''; fs.rmSync(log, { force: true }); return c; },
+    done: () => fs.rmSync(dir, { recursive: true, force: true }) };
+}
+
+test('28post: both push commands use the clasp INSTALLED on the machine — the one its login was saved by — then the pinned one, and $CLASP still wins; each says which it ran (driven: both scripts, over a stand-in PATH)', () => {
+  const cp = require('child_process'), R = b13Repo_('claspick-');
+  const has = claspOnPath_('3.1.0'), none = claspOnPath_(null);
+  try {
+    fs.mkdirSync(path.join(R.dir, 'scripts')); fs.mkdirSync(path.join(R.dir, 'web-app')); fs.mkdirSync(path.join(R.dir, 'hb'));
+    fs.copyFileSync(path.join(HB_ROOT, 'scripts/push-env.sh'), path.join(R.dir, 'scripts/push-env.sh'));
+    fs.writeFileSync(path.join(R.dir, 'web-app/.clasp.json'), '{"scriptId":"PROD"}\n');
+    fs.writeFileSync(path.join(R.dir, 'web-app/.clasp.dev.json'), '{"scriptId":"DEV"}\n');
+    fs.writeFileSync(path.join(R.dir, 'hb/.clasp.json'), '{"scriptId":"1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789"}\n');
+    R.git('init', '-q'); R.git('add', '-A'); R.git('commit', '-q', '-m', 'init');
+    const env = (p, CLASP) => Object.assign({}, process.env, { PATH: p.PATH, CLASP: CLASP || '', HANDBOOK_SCRIPT_ID: '', PUSH_ALLOW_DIRTY: '' });
+    const push = {
+      prod: (e) => cp.spawnSync('bash', ['scripts/push-env.sh', 'prod'], { cwd: R.dir, encoding: 'utf8', env: e }),
+      dev: (e) => cp.spawnSync('bash', ['scripts/push-env.sh', 'dev'], { cwd: R.dir, encoding: 'utf8', env: e }),
+      handbook: (e) => cp.spawnSync(process.execPath, [path.join(HB_ROOT, 'scripts/handbook-push.mjs'), '--app', path.join(R.dir, 'hb')], { cwd: HB_ROOT, encoding: 'utf8', env: e })
+    };
+    Object.keys(push).forEach((k) => {
+      let r = push[k](env(has));
+      assert.deepStrictEqual([r.status, has.calls()], [0, 'clasp push -f'], 'THE REGRESSION (' + k + '): the installed clasp was passed over for the pinned one, which could not read its login — ' + r.stderr);
+      assert.ok(/→ clasp: the installed one \(3\.1\.0\)/.test(r.stdout), k + ' says which: ' + r.stdout);
+      r = push[k](env(none));
+      assert.deepStrictEqual([r.status, none.calls()], [0, 'npx --yes @google/clasp@2.4.2 push -f'], k + ': none installed — the pinned one');
+      assert.ok(/→ clasp: none installed — using npx/.test(r.stdout), r.stdout);
+      r = push[k](env(has, 'npx --yes @google/clasp@9.9.9'));
+      assert.deepStrictEqual([r.status, has.calls()], [0, 'npx --yes @google/clasp@9.9.9 push -f'], k + ': $CLASP wins over the installed one');
+      assert.ok(/\(from \$CLASP\)/.test(r.stdout), r.stdout);
+    });
+    // A refusal comes before the question: nothing is run at all.
+    fs.writeFileSync(path.join(R.dir, 'web-app/x.js'), 'var x;\n');
+    assert.deepStrictEqual([push.prod(env(has)).status, has.calls()], [1, '']);
+  } finally { R.done(); has.done(); none.done(); }
+});
+
+testNeedsDeps(['acorn'], 'F57 (cycle 26): the handbook push finds its script id (the environment, a local file, the committed file), refuses the placeholder by name, puts the committed file back whatever clasp does, and falls back to the same pinned clasp as Team Tools (driven: the script itself)', () => {
   const cp = require('child_process'), os = require('os');
   const script = path.join(HB_ROOT, 'scripts/handbook-push.mjs');
-  const run = (args, env) => cp.spawnSync(process.execPath, [script].concat(args), { encoding: 'utf8', cwd: HB_ROOT, env: Object.assign({}, process.env, { HANDBOOK_SCRIPT_ID: '', CLASP: '' }, env || {}) });
+  const run = (args, env) => cp.spawnSync(process.execPath, [script].concat(args), { encoding: 'utf8', cwd: HB_ROOT, env: Object.assign({}, process.env, { HANDBOOK_SCRIPT_ID: '', CLASP: '', PATH: noClasp.PATH }, env || {}) });
+  const noClasp = claspOnPath_(null);   // whatever this machine has installed must not decide the pin
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hbpush-'));
   try {
     const committed = JSON.stringify({ scriptId: 'SET-ME-see-docs-operator-state-md', rootDir: '.', filePushOrder: ['kb_shared.js', 'Handbook.js'] }, null, 2) + '\n';
@@ -49679,12 +49726,12 @@ testNeedsDeps(['acorn'], 'F57 (cycle 26): the handbook push finds its script id 
     // clasp fails: its status is the script's, and the file is still put back.
     r = run(['--app', tmp], { CLASP, FAKE_EXIT: '3' });
     assert.deepStrictEqual([r.status, fs.readFileSync(path.join(tmp, '.clasp.json'), 'utf8') === committed], [3, true]);
-  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); noClasp.done(); }
   // The wiring: the npm script, the ignored local file, the SAME pinned clasp as Team Tools' push, and a committed id that is the placeholder or a real one.
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(HB_ROOT, 'package.json'), 'utf8')).scripts['handbook:push'], 'node scripts/handbook-push.mjs');
   assert.ok(/^handbook-app\/\.clasp\.local\.json$/m.test(fs.readFileSync(path.join(HB_ROOT, '.gitignore'), 'utf8')), 'the local id is never committed');
   const pin = (src) => (/@google\/clasp@(\d+\.\d+\.\d+)/.exec(src) || [])[1];
-  assert.ok(pin(fs.readFileSync(script, 'utf8')) && pin(fs.readFileSync(script, 'utf8')) === pin(fs.readFileSync(path.join(HB_ROOT, 'scripts/push-env.sh'), 'utf8')), 'one clasp version for both projects');
+  assert.ok(pin(fs.readFileSync(script, 'utf8')) && pin(fs.readFileSync(script, 'utf8')) === pin(fs.readFileSync(path.join(HB_ROOT, 'scripts/push-env.sh'), 'utf8')), 'one fallback clasp version for both projects');
   const id = JSON.parse(c26HbSrc_('.clasp.json')).scriptId;
   assert.ok(/^SET-ME/.test(id) || /^[A-Za-z0-9_-]{20,}$/.test(id), 'the committed id is the placeholder or looks like a script id: ' + id);
 });

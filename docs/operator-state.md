@@ -3672,7 +3672,8 @@ entry says which it is.
 
   **Since cycle 26 Batch 7 (the handbook server).** Nothing must be set.
   - **`npm run handbook:push`** now refuses to push while no script id is
-    configured (see step 1) and runs a pinned clasp through npx; `npm run
+    configured (see step 1); it runs the clasp installed on the machine, else a
+    pinned one through npx (since 2026-12-30; `CLASP=…` overrides). `npm run
     handbook:push -- --dry-run` says which project it would push to. If you
     have been pushing from a hand-edited `handbook-app/.clasp.json`, move the
     id into `handbook-app/.clasp.local.json` and `git checkout` the committed

@@ -11,6 +11,10 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-30 — the push commands use your installed clasp
+
+Adds NO operator state. `npm run push:prod`, `push:dev` and `handbook:push` now run the `clasp` installed on the machine, and the pinned one only when there is none, so `CLASP=clasp` in front is no longer needed. Each prints which it ran (`→ clasp: …`). `CLASP=…` still overrides. Nothing to deploy: pull the branch on the machine you push from.
+
 ## 2026-12-30 — 28post follow-ons Batch 1 (payroll and missed emails)
 
 Adds NO operator state to set. Auto-managed: `AUTOMATION_DIGEST_LAST_RUNS` gains `told:` keys. Only Team Tools needs a push and a New version. **What people will notice:**

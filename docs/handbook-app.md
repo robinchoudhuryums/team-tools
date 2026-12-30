@@ -491,7 +491,7 @@ domain, and since HB2.1 the Handbook spreadsheet) is in
 
 To ship a change: `npm run handbook:push` (it checks that the copies match
 `web-app/` — run `npm run handbook:sync` first if they do not — then pushes
-with the same pinned clasp Team Tools uses; `-- --dry-run` says which project
+with the clasp Team Tools' push would use; `-- --dry-run` says which project
 it would push to). The script id comes from the `HANDBOOK_SCRIPT_ID`
 environment variable, else `handbook-app/.clasp.local.json`
 (`{"scriptId": "…"}`, gitignored), else the committed `.clasp.json`; while none

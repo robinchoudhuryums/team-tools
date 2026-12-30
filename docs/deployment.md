@@ -97,14 +97,23 @@ Two clasp one-time steps:
 2. **Authenticate as the DEPLOYER account** (the one with edit access to the
    real + copy sheets; the web app runs *as* this account):
    ```bash
-   npx --yes @google/clasp@2.4.2 login
+   npx --yes @google/clasp@2.4.2 login   # no clasp installed
    ```
+   With clasp installed, run `clasp login` instead: the push commands use the
+   installed one, and a login belongs to the version that saved it.
    This opens your browser → approve → the localhost callback stores the token
    in `~/.clasprc.json`. **Do NOT add `--no-localhost`** — that OOB flow is dead.
 
-You do **not** need a global `clasp` install: `npm run push:dev` / `push:prod`
-run a **pinned** clasp via `npx` (`scripts/push-env.sh`; override with `CLASP=…`).
-The first push in a fresh shell downloads clasp once, then it is cached.
+You do **not** need a global `clasp` install. `npm run push:dev`, `push:prod` and
+`handbook:push` pick one in this order and print which (since 2026-12-30):
+
+1. `CLASP=…`, when you set it (`CLASP="npx --yes @google/clasp@2.4.2" npm run push:prod`);
+2. the `clasp` **installed** on the machine, when `clasp --version` answers;
+3. a **pinned** clasp through `npx`; the first push in a fresh shell downloads it.
+
+"Error retrieving access token … (reading 'access_token')" means the clasp that
+ran is not the one the login was saved by. Read the `→ clasp:` line, then log in
+again with that one, or name the other with `CLASP=…`.
 
 **Commit `web-app/.clasp.json` before you push.** Both commands put the
 committed file back with a `git checkout` (before a prod push, after a dev
@@ -118,9 +127,9 @@ lists what it pushes. A push stopped with Ctrl-C puts `.clasp.json` back.
 
 **Cloud Shell fallback (only if you must push from Cloud Shell):** since the OOB
 flow is dead, you can't `clasp login` there directly. Log in on your **laptop
-first** with the SAME pinned version (`npx --yes @google/clasp@2.4.2 login`),
-then copy the resulting `~/.clasprc.json` up to Cloud Shell (it's just the OAuth
-token). Version must match — a `.clasprc.json` from clasp 3.x has a different
+first** with the SAME version Cloud Shell will push with (its installed `clasp`
+if it has one, else `npx --yes @google/clasp@2.4.2 login`), then copy the resulting `~/.clasprc.json` up to Cloud Shell (it's just the OAuth
+token). The version must match — a `.clasprc.json` from clasp 3.x has a different
 shape and `login --status` will error "Cannot read properties of undefined
 (reading 'access_token')" when read by 2.4.2. `$HOME` in Cloud Shell persists
 across sessions (idle ~120 days is recycled — just re-clone + `npm install` +
