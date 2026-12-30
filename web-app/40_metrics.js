@@ -3506,7 +3506,7 @@ function awardsParse_(rows) {
   const last = {}, keys = {};
   for (let i = 1; i < (rows || []).length; i++) {
     const r = rows[i], cell = function (j) { return String(r[j] == null ? '' : r[j]).trim(); };
-    const a = { empId: cell(0), kind: cell(1), period: cell(2), count: Number(cell(4)) || 0, ref: cell(5), state: cell(3).toLowerCase() };
+    const a = { empId: cell(0), kind: cell(1), period: cell(2), count: Number(cell(4)) || 0, ref: cell(5), at: Number(cell(7)) || 0, state: cell(3).toLowerCase() };
     const shape = a.kind === 'monthTop' ? /^\d{4}-\d{2}$/ : (a.kind === 'day100' || a.kind === 'review') ? /^\d{4}-\d{2}-\d{2}$/ : null;
     if (!a.empId || !shape || !shape.test(a.period)) continue;
     keys[awardKey_(a)] = true;
@@ -3660,8 +3660,11 @@ function awardReviewRefs_() {
  *  it, nor anyone's call count (INV-124). Most answered shows until the next
  *  month's winner is named; a review badge to the end of its month. `past` is
  *  every other month's most answered, newest first: names, and how many of
- *  that month's winners have left (`left`), so no month is silently missing. */
-function awardsViewFor_(live, empId, idNames, todayIso, prevWorkday) {
+ *  that month's winners have left (`left`), so no month is silently missing.
+ *  `notes` is every badge of THEIRS given in the last AWARD_NEWS_DAYS, by when
+ *  it was given and not by the day it is for (late call data is news too); the
+ *  page leaves out the ones its person has put away. */
+function awardsViewFor_(live, empId, idNames, todayIso, nowMs) {
   const month = String(todayIso).slice(0, 7);
   const mine = function (kind) {
     return live.filter(function (a) { return a.empId === empId && a.kind === kind; })
@@ -3688,7 +3691,6 @@ function awardsViewFor_(live, empId, idNames, todayIso, prevWorkday) {
     if (idNames[a.empId]) p.names.push(idNames[a.empId]); else p.left++;
   });
   team.sort(function (a, b) { return a.kind !== b.kind ? (a.kind === 'monthTop' ? -1 : 1) : a.name.localeCompare(b.name); });
-  const newest = days[0];
   const day = list(days);
   day.thisMonth = inMonth(month);
   return {
@@ -3696,9 +3698,13 @@ function awardsViewFor_(live, empId, idNames, todayIso, prevWorkday) {
     mine: { day100: day, monthTop: list(mine('monthTop')), review: list(mine('review')) },
     team: team,
     past: Object.keys(past).sort().reverse().slice(0, AWARD_LIST_MAX).map(function (m) { past[m].names.sort(); return past[m]; }),
-    // The holder's own note: the newest call data was a 100% day of theirs.
-    news: (newest && prevWorkday && newest.period >= prevWorkday)
-      ? { date: newest.period, count: newest.count, nth: inMonth(newest.period.slice(0, 7)) } : null,
+    notes: days.concat(mine('monthTop'), mine('review')).filter(function (a) { return a.at > nowMs - AWARD_NEWS_DAYS * 86400000; }).map(function (a) {
+      const n = { kind: a.kind, period: a.period, at: a.at };
+      if (a.count) n.count = a.count;
+      // Which 100% day of its month it was, whatever has come after it.
+      if (a.kind === 'day100') n.nth = days.filter(function (d) { return d.period.slice(0, 7) === a.period.slice(0, 7) && d.period <= a.period; }).length;
+      return n;
+    }),
   };
 }
 /** PURE — employee id → name, for the people a badge is shown for: those with
@@ -3747,11 +3753,11 @@ function getTeamBadges() {
     const todayIso = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy-MM-dd');
     const cache = CacheService.getScriptCache();
     let gen = '', hit = null;
-    // v2: the past winners and a month's second review (g157)
-    try { gen = cache.get(AWARD_GEN_CACHE_KEY) || '0'; hit = cache.get('team_badges_v2:' + gen + ':' + todayIso + ':' + emp.id); } catch (e) { gen = ''; }
+    // v3: `notes`, the holder's new badges (g157)
+    try { gen = cache.get(AWARD_GEN_CACHE_KEY) || '0'; hit = cache.get('team_badges_v3:' + gen + ':' + todayIso + ':' + emp.id); } catch (e) { gen = ''; }
     if (hit) return JSON.parse(hit);
-    const view = awardsViewFor_(awardsRead_().live, emp.id, awardIdNames_(getEmployeeRosterRows_()), todayIso, prevWorkdayIso_(todayIso));
-    if (gen) { try { cache.put('team_badges_v2:' + gen + ':' + todayIso + ':' + emp.id, JSON.stringify(view), AWARD_VIEW_CACHE_SEC); } catch (e) { /* a convenience */ } }
+    const view = awardsViewFor_(awardsRead_().live, emp.id, awardIdNames_(getEmployeeRosterRows_()), todayIso, Date.now());
+    if (gen) { try { cache.put('team_badges_v3:' + gen + ':' + todayIso + ':' + emp.id, JSON.stringify(view), AWARD_VIEW_CACHE_SEC); } catch (e) { /* a convenience */ } }
     return view;
   } catch (err) { return { error: 'The badges could not be read: ' + err.message }; }
 }

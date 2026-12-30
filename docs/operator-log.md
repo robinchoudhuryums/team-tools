@@ -11,6 +11,12 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-30 — a Dashboard note for every badge; the test accounts are hidden
+
+The test accounts ("Test India User", "Test PH User", "Test US Manager") are no longer on any screen, in any count or in any email, whether or not they are offboarded (operator 2026-12-30). On production their three rows, ids starting `TEST_`, may also be deleted from the Employees tab.
+
+Adds NO operator state. Only Team Tools needs a push and a New version. **What people will notice:** the note at the top of the Dashboard now also tells a rep about Most answered and Positive review, and it stays until they dismiss it (31 days at most) instead of one workday. **The first time each rep opens the Dashboard after the deploy, it names every badge given to them in the last 31 days**, except a 100% day they had already dismissed. Dismissing is kept in the browser: on another computer the note shows once more. No email is sent.
+
 ## 2026-12-30 — the push commands use your installed clasp
 
 Adds NO operator state. `npm run push:prod`, `push:dev` and `handbook:push` now run the `clasp` installed on the machine, and the pinned one only when there is none, so `CLASP=clasp` in front is no longer needed. Each prints which it ran (`→ clasp: …`). `CLASP=…` still overrides. Nothing to deploy: pull the branch on the machine you push from.

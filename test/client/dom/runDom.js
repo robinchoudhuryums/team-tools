@@ -21844,8 +21844,8 @@ test('28post B8 DOM: a card\'s sections open in the Reference drawer at the part
 });
 
 // ── 28post Batch 9: team badges ──
-const b9None_ = () => ({ minCalls: 30, todayIso: '2026-12-23', team: [], news: null, mine: { day100: { total: 0, thisMonth: 0, items: [] }, monthTop: { total: 0, items: [] }, review: { total: 0, items: [] } } });
-const b9Full_ = () => { const d = b9None_(); d.news = { date: '2026-12-22', count: 34, nth: 1 };
+const b9None_ = () => ({ minCalls: 30, todayIso: '2026-12-23', team: [], notes: [], mine: { day100: { total: 0, thisMonth: 0, items: [] }, monthTop: { total: 0, items: [] }, review: { total: 0, items: [] } } });
+const b9Full_ = () => { const d = b9None_(); d.notes = [{ kind: 'day100', period: '2026-12-22', at: 1000, count: 34, nth: 1 }];
   d.mine.day100 = { total: 5, thisMonth: 1, items: ['2026-12-22', '2026-11-20', '2026-11-19', '2026-11-18', '2026-11-17'].map((p) => ({ period: p, count: 34 })) };
   d.team = [{ name: 'Bo <Ray>', isSelf: false, kind: 'monthTop', month: '2026-11' }, { name: 'Bo <Ray>', isSelf: false, kind: 'review', month: '2026-12' }]; return d; };
 const b9Dash_ = (answer) => {
@@ -21856,7 +21856,7 @@ const b9Dash_ = (answer) => {
   return h;
 };
 
-test('28post B9 DOM: the Dashboard — the holder\'s note with its count, put away for that day and that person only, focus kept in place; the Team badges card and the badges beside a name name kind and month, never a number; a name is text (driven)', () => {
+test('28post B9 DOM: the Dashboard — the holder\'s note with its count, put away for that person only and until the next badge, focus kept in place; the Team badges card and the badges beside a name name kind and month, never a number; a name is text (driven)', () => {
   let h = b9Dash_(b9Full_);
   const note = h.$('#dash-award-news');
   assert.ok(/You answered every call yesterday/.test(note.textContent) && /34 of 34, Tuesday, December 22\. Your first 100% day this month\./.test(note.textContent), note.textContent);
@@ -21872,16 +21872,40 @@ test('28post B9 DOM: the Dashboard — the holder\'s note with its count, put aw
   assert.ok(/awardNewsDismiss_\(\)/.test(h.$('#dash-award-news [aria-label="Dismiss"]').getAttribute('onclick')));
   h.read('awardNewsDismiss_')();
   assert.ok(note.innerHTML === '' && h.document.activeElement === note);
-  const key = h.window.localStorage.getItem('umsBadgeNews');
-  assert.strictEqual(key, h.read('empState').id + '|2026-12-22', 'the person and the day (g112)');
+  const me = h.read('empState').id, kept = () => JSON.parse(h.window.localStorage.getItem('umsBadgeNews'));
+  assert.deepStrictEqual(kept(), { [me]: 1000 }, 'the person, and how far (g112)');
   h.read('awardPaintDashboard_')();
   assert.strictEqual(note.innerHTML, '', 'a refresh does not bring it back');
-  h.read('AWARDS').data.news.date = '2026-12-23';
+  // The other two kinds, given later: one note with both, and not the one put away.
+  h.read('AWARDS').data.notes.push({ kind: 'monthTop', period: '2026-11', at: 2000, count: 812 }, { kind: 'review', period: '2026-12-23', at: 3000 });
   h.read('awardPaintDashboard_')();
-  assert.ok(/100% day/.test(note.textContent), 'a new day\'s is a new note');
+  assert.deepStrictEqual(h.$$('#dash-award-news .aw-news-title').map((x) => x.textContent), ['You answered the most calls in November 2026', 'A customer named you in an online review']);
+  assert.deepStrictEqual([h.$$('#dash-award-news .aw-news').length, h.$$('#dash-award-news [aria-label="Dismiss"]').length], [1, 1], 'one note to put away, whatever is in it');
+  h.window.localStorage.setItem('umsBadgeNews', JSON.stringify({ 'someone-else': 9000 }));
+  h.read('awardPaintDashboard_')();
+  assert.ok(/You answered every call/.test(note.textContent), 'another person at this browser put theirs away, not this one');
+  h.read('awardNewsDismiss_')();
+  assert.deepStrictEqual(kept(), { 'someone-else': 9000, [me]: 3000 }, 'and each keeps their own');
+});
+
+test('28post badge notes DOM: a day put away under the version before stays away, and only that day; in a browser that keeps nothing a note stays away until the reload; nothing new is no note (driven)', () => {
+  let h = b9Dash_(() => { const d = b9Full_(); d.notes.push({ kind: 'day100', period: '2026-12-23', at: 2000, count: 31, nth: 2 }); return d; });
+  const note = h.$('#dash-award-news'), paint = () => { h.read('awardPaintDashboard_')(); return note.textContent; };
+  assert.ok(/on 2 days/.test(note.textContent), note.textContent);
+  h.window.localStorage.setItem('umsBadgeNews', h.read('empState').id + '|2026-12-22');
+  assert.ok(/31 of 31/.test(paint()) && !/on 2 days/.test(note.textContent), note.textContent);
   h.window.localStorage.setItem('umsBadgeNews', 'someone-else|2026-12-23');
-  note._awHtml = null; h.read('awardPaintDashboard_')();
-  assert.ok(/100% day/.test(note.textContent), 'another person at this browser put theirs away, not this one');
+  assert.ok(/on 2 days/.test(paint()));
+  h.read('awardNewsDismiss_')();
+  assert.strictEqual(paint(), '');
+  h = b9Dash_(b9Full_);
+  const real = h.window.localStorage;
+  Object.defineProperty(h.window, 'localStorage', { configurable: true, get: () => { throw new Error('denied'); } });
+  h.read('awardNewsDismiss_')(); h.read('awardPaintDashboard_')();
+  assert.strictEqual(h.$('#dash-award-news').innerHTML, '');
+  Object.defineProperty(h.window, 'localStorage', { configurable: true, get: () => real });
+  h = b9Dash_(() => { const d = b9Full_(); delete d.notes; return d; });
+  assert.strictEqual(h.$('#dash-award-news').innerHTML, '', 'an answer without them is no note, not an error');
 });
 
 test('28post B9 DOM: nobody has one yet is a quiet line; a failed first read is said as a failure, never as "none"; a failed refresh keeps the last answer, and the next ask reads again (driven)', () => {

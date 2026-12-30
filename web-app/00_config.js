@@ -782,6 +782,7 @@ const AWARD_HEADERS = ['EmpId', 'Kind', 'Period', 'State', 'Count', 'Ref', 'By',
 const AWARD_TEXT_IDX = [0, 1, 2, 3, 4, 5, 6, 7];   // every column plain text (g144): a month must stay "2026-11"
 const AWARD_DAY_MIN_CALLS = 30;       // a 100% day needs at least this many answered calls, and none missed
 const AWARD_DAY_WINDOW_DAYS = 31;     // how far back a day is still looked at (late or corrected call data)
+const AWARD_NEWS_DAYS = 31;           // how long a badge stays news to its holder who has not put the note away
 const AWARD_SEEN_CACHE_KEY = 'team_badges_seen_v1';   // the call data the hourly job last worked through
 const AWARD_GEN_CACHE_KEY = 'team_badges_gen';        // bumped by every append, so no page keeps an old answer
 const AWARD_VIEW_CACHE_SEC = 600;

@@ -893,6 +893,17 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
   2026-09-11:** a narrowed `ADMIN_EMAILS` gets the test manager APPENDED for
   the run and stripped after (INV-21; the operator's real list is never
   touched).
+  **And since 2026-12-30 the app does not show one whether or not it is
+  offboarded.** The symmetry above needs the cleanup to run: a run cut off in
+  the middle, or a production project where the suite (and so its cleanup) is
+  now refused, left the accounts enrolled, and the operator saw them on Team
+  right now again. `rosterWithoutTestRows_`, inside `getEmployeeRosterRows_`,
+  reads a `TEST_` row as a BLANK row outside a test run — blank and not
+  removed, because callers use a row's position as its sheet row. A test run
+  is an execution the suite's owner check passed (`_SUITE_CALLER_OK`). A walk
+  that reads the Employees tab directly and shows people must wrap its rows in
+  it too (the open-punch check does). On production the three rows can be
+  deleted from the sheet; on DEV setup adds them back.
 
 <a id="g25-manager-only-operations-check-calleremp-ismanager"></a>
 
@@ -4702,9 +4713,10 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   text goes onto a new "Recovered text" page. The comparison uses two SERVER
   stamps — a computer clock that is off cannot decide it.
   `umsCallNotesParkedDrafts` is the parked call-note drafts (g86).
-  - `umsBadgeNews` — `<empId>|<date>`, the 100% day whose Dashboard note this
-    person put away (28post Batch 9): per person, since two people can share a
-    browser, and per day, so the next one is a new note.
+  - `umsBadgeNews` — `{<empId>: <ms>}`, how far each person at this browser has
+    put their badge notes away: the time the newest one shown was given, so a
+    badge given later is a new note (28post Batch 9; until 2026-12-30 it was one
+    `<empId>|<date>`, which still reads as that 100% day put away).
 
   **AMENDED (cycle 26 FU3): the end of the 24 hours.** Unsaved Scratchpad
   text (and, since FT1, text held because no page could take it) is kept in

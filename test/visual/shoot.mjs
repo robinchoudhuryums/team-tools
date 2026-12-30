@@ -547,7 +547,8 @@ const SCENARIOS = [
   // the managers' 100% day marks, and Praise with the badge ticked.
   ['badges-dash-light-wide',   { tool: 'timeClock', tab: 'clock' }, WIDE, 'light', '?awards=news'],
   ['badges-dash-dark-wide',    { tool: 'timeClock', tab: 'clock' }, WIDE, 'dark', '?awards=news'],
-  ['badges-dash-dark-mobile',  { tool: 'timeClock', tab: 'clock' }, MOBILE, 'dark', '?awards=news'],
+  ['badges-dash-dark-mobile',  { tool: 'timeClock', tab: 'clock' }, MOBILE, 'dark', '?awards=news', "document.getElementById('dash-award-news').scrollIntoView({ block: 'center' })"],
+  ['badges-dash-one-light-wide', { tool: 'timeClock', tab: 'clock' }, WIDE, 'light', '?awards=one'],
   ['badges-dash-none-light-wide', { tool: 'timeClock', tab: 'clock' }, WIDE, 'light', '?awards=none'],
   ['badges-me-light-wide',     { tool: 'timeClock', tab: 'metricsMyStats' }, WIDE, 'light', '?awards=news'],
   ['badges-me-dark-mobile',    { tool: 'timeClock', tab: 'metricsMyStats' }, MOBILE, 'dark', '?awards=news'],

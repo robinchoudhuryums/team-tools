@@ -834,20 +834,21 @@ function runRecAgo(msAgo, notes) {
     getCallNotesAmbient: { enrolled: true, unresolvedActionCount: 1, staleActionCount: 1, todayTotal: 7, weekTotal: 32, flagCounts: { all: 7, action: 1, training: 1, review: 0, unresolved: 1, qa: 1 }, staleFlagHours: 6, flagsVersion: 'v1' },
     getMetricsAmbient: { badge: null },
     // 28post Batch 9 — awardsViewFor_'s shape. Default: the usual state, two
-    // team badges and no note; `?awards=news` seeds the holder's note and a
+    // team badges and no note; `?awards=news` seeds all three of the holder's notes (`one`, a single one) and a
     // full shelf, `?awards=none` a team with no badges at all.
     getTeamBadges: function () {
       var how = new URLSearchParams(location.search).get('awards') || '', ym = todayIso.slice(0, 7);
       var pm = daysAgo(+todayIso.slice(8) + 1).slice(0, 7);
-      var none = { minCalls: 30, todayIso: todayIso, mine: { day100: { total: 0, items: [], thisMonth: 0 }, monthTop: { total: 0, items: [] }, review: { total: 0, items: [] } }, team: [], past: [], news: null };
+      var none = { minCalls: 30, todayIso: todayIso, mine: { day100: { total: 0, items: [], thisMonth: 0 }, monthTop: { total: 0, items: [] }, review: { total: 0, items: [] } }, team: [], past: [], notes: [] };
       if (how === 'none') return none;
       var out = JSON.parse(JSON.stringify(none));
       out.team = [{ name: 'Sam Ortiz', isSelf: false, kind: 'monthTop', month: pm }, { name: 'Avery Blake', isSelf: true, kind: 'review', month: ym, times: 2 }, { name: 'Nina Patel', isSelf: false, kind: 'review', month: ym }];
       out.mine.review = { total: 2, items: [{ period: todayIso }, { period: ym + '-01' }] };
       // Batch 10: one winner, a tie, and a winner who has left.
       out.past = [{ month: '2026-08', names: ['Maria Gonzalez-Hernandez', 'Nina Patel'], left: 0 }, { month: '2026-07', names: ['Sam Ortiz'], left: 0 }, { month: '2026-06', names: [], left: 1 }];
-      if (how === 'news') {
-        out.news = { date: daysAgo(1), count: 34, nth: 3 };
+      if (how === 'news' || how === 'one') {
+        out.notes = [{ kind: 'day100', period: daysAgo(1), at: Date.now(), count: 34, nth: 3 }];
+        if (how === 'news') out.notes.push({ kind: 'monthTop', period: '2026-09', at: Date.now(), count: 1812 }, { kind: 'review', period: todayIso, at: Date.now() }, { kind: 'review', period: ym + '-01', at: Date.now() });
         out.mine.day100 = { total: 11, thisMonth: 3, items: [1, 14, 20, 41, 48, 55, 62, 70, 77, 84, 91].map(function (n, i) { return { period: daysAgo(n), count: 34 + i }; }) };
         out.mine.monthTop = { total: 1, items: [{ period: '2026-09', count: 1812 }] };
       }
