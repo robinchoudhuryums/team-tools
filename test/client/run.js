@@ -65948,8 +65948,9 @@ test('FO-28-97: what the picker offers — a chapter named by the words, the sec
   const c = vm.createContext({ kbIsManualId_: (id) => /^man-/.test(id) });
   vm.runInContext(['coachHbTitleHas_', 'coachHbChapters_', 'coachHbArrange_', 'coachHbChapterRows_'].map((f) => extractFnFrom(src, f)).join('\n') + '\n' + extractFnFrom(kb, 'kbManualChapterLinkId_') + '\n' + extractFnFrom(mr, 'kbManualChapterParts_'), c);
   const it = (id, title, department, sortOrder) => ({ id, title, department, sortOrder });
-  const tree = [it('man-10-2', '10.2 Billing types', 'Chapter 10 — Billing & Denials', 2), it('man-10-1', '10.1 Annual figures', 'Chapter 10 — Billing & Denials', 1),
-    it('man-8-6', '8.6 Troubleshooting concentrator billing and more', 'Chapter 08 — Oxygen', 1), it('man-8-7', '8.7 Returns', 'Chapter 08 — Oxygen', 2), it('man-b-1', 'B.1 Directory', 'Appendix B — Escalation Directory', 1), it('kb-1', 'Billing hours', 'Chapter 10 — Billing & Denials', 9)];
+  // The long title comes FIRST in the list: the closest one leads all the same.
+  const tree = [it('man-8-6', '8.6 Troubleshooting concentrator billing and more', 'Chapter 08 — Oxygen', 1), it('man-10-2', '10.2 Billing types', 'Chapter 10 — Billing & Denials', 2), it('man-10-1', '10.1 Annual figures', 'Chapter 10 — Billing & Denials', 1),
+    it('man-8-7', '8.7 Returns', 'Chapter 08 — Oxygen', 2), it('man-b-1', 'B.1 Directory', 'Appendix B — Escalation Directory', 1), it('kb-1', 'Billing hours', 'Chapter 10 — Billing & Denials', 9)];
   const part = (id, anchor, title) => ({ key: id + '#' + anchor, id, anchor, label: anchor + ' P', title });
   const show = (rows) => hJ(rows).map((r) => r.kind[0] + ':' + r.key);
   assert.deepStrictEqual(show(c.coachHbArrange_([part('man-8-7', '8.7.1', '8.7 Returns'), part('man-10-2', '10.2.1', '10.2 Billing types'), part('man-8-7', '8.7.2', '8.7 Returns')], 'billing', tree)),
