@@ -974,9 +974,15 @@ function insTypoDistance_(a, b, max) {
  *   - a typed word is a candidate only when it is LETTERS (a plan code or a
  *     number is never corrected), at least INS_PAYOR_NEAR_MIN_LEN long, not a
  *     state, not a term of a synonym group, and found in NO row — a word the
- *     sheets know is not a typo ("medicare" is never read as "medicaid");
+ *     sheets know is not a typo — and never INS_PAYOR_PROGRAM_WORDS, which are
+ *     right as typed even when no table loaded says them (FO-28-2: with only
+ *     the Medicaid table imported, "medicare" was read as "medicaid");
  *   - a sheet word is near it within ONE slip, or two for a word of
- *     INS_PAYOR_NEAR_LONG letters or more.
+ *     INS_PAYOR_NEAR_LONG letters or more;
+ *   - a sheet word with the SAME CONSONANTS is preferred, and then only those
+ *     are read (FO-28-2: "medicade" is one letter from "medicare" and two from
+ *     "medicaid", so the wrong program was offered first — it is Medicaid
+ *     misspelled, m-d-c-d; "medicaire" is Medicare, m-d-c-r).
  *  Returns [{ typed, read: [sheet words, nearest first] }], lower case. */
 function insPayorNearWords_(query, texts, groups) {
   const q = insStatesIn_(query, true);
@@ -995,7 +1001,7 @@ function insPayorNearWords_(query, texts, groups) {
   });
   const lc = (texts || []).map(function (t) { return String(t == null ? '' : t).toLowerCase(); });
   const cands = typed.filter(function (w) {
-    if (inGroup[w]) return false;
+    if (inGroup[w] || INS_PAYOR_PROGRAM_WORDS.indexOf(w) >= 0) return false;
     for (let i = 0; i < lc.length; i++) if (lc[i].indexOf(w) >= 0) return false;   // the sheets know the word
     return true;
   }).slice(0, INS_PAYOR_NEAR_MAX_WORDS);
@@ -1006,14 +1012,17 @@ function insPayorNearWords_(query, texts, groups) {
   });
   const words = Object.keys(vocab);
   const out = [];
+  const consonants = function (x) { return x.replace(/[aeiouy]/g, '').replace(/(.)\1+/g, '$1'); };
   cands.forEach(function (w) {
     const allow = w.length >= INS_PAYOR_NEAR_LONG ? 2 : 1;
-    const near = [];
+    let near = [];
     words.forEach(function (v) {
       const d = insTypoDistance_(w, v, allow);
       if (d >= 1 && d <= allow) near.push({ w: v, d: d });
     });
     if (!near.length) return;
+    const same = near.filter(function (n) { return consonants(n.w) === consonants(w); });
+    if (same.length) near = same;
     near.sort(function (a, b) { return a.d - b.d || (a.w < b.w ? -1 : a.w > b.w ? 1 : 0); });
     out.push({ typed: w, read: near.slice(0, INS_PAYOR_NEAR_MAX_READS).map(function (n) { return n.w; }) });
   });
@@ -1483,11 +1492,18 @@ function insPayorRowObj_(headers, row) {
       // or "Y" is not the key's "Not Accepted" or "Accepted". The page tones
       // and explains `code` cells only. The rule is the one the blank-code
       // list and the upload's key reader already use (Payor 3).
-      d.role = hcpcsParse_(g.label).shaped ? 'code' : 'info';
+      d.role = insPayorColRole_(h);
       out.details.push(d);
     }
   }
   return out;
+}
+/** PURE (Node-pinned) — FO-28-3: what a detail column IS, by its header alone:
+ *  'code' (an item's acceptance answers — coloured and explained) or 'info'
+ *  (a fact about the plan — shown as written). ONE rule for the lookup's cards
+ *  and the import's preview, so the preview says what the cards will do. */
+function insPayorColRole_(h) {
+  return hcpcsParse_(insCodeGroupSplit_(h).label).shaped ? 'code' : 'info';
 }
 /** PURE (Node-pinned) — PT1a: which reader slot a header fills, by the SAME
  *  if-chain insPayorRowObj_ uses, or '' for a detail column. A second header
@@ -3171,7 +3187,8 @@ function oopExceptStatesClause_(raw) {
   const text = String(raw == null ? '' : raw);
   const m = text.match(/[\s,;\u2013\u2014-]*(\(\s*)?\b(?:except|excluding|excludes|excl|other\s+than|not\s+in|but\s+not)\b\.?\s*(?:for\s+|in\s+)?([^()]*?)\s*\)?\s*\.?\s*$/i);
   if (!m || !m[2]) return null;
-  const words = m[2].split(/[\s,;/&+]+/).filter(function (w) { return !!w; })
+  // FO-26-14: the District's three-word name (and "D.C.") is written DC first.
+  const words = insDcPad_(m[2]).split(/[\s,;/&+]+/).filter(function (w) { return !!w; })
     .filter(function (w) { return ['and', 'or', 'the', 'state', 'states', 'of'].indexOf(w.toLowerCase()) < 0; });
   if (!words.length) return null;
   const states = [];
@@ -4520,6 +4537,7 @@ function kbDataTableSummary_(grid, spec) {
   const headers = (grid[0] || []).map(function (h) { return String(h || '').trim(); });
   const dataRows = grid.length > 1 ? grid.length - 1 : 0;
   const warnings = [];
+  let roles = null;
   if (!grid.length) warnings.push('The file has no rows.');
   if (headers.length < (spec.minCols || 2)) warnings.push('Only ' + headers.length + ' column(s) — this table expects at least ' + (spec.minCols || 2) + '.');
   if (spec.nameHeader && headers.length && !spec.nameHeader.test(headers[0])) {
@@ -4537,6 +4555,25 @@ function kbDataTableSummary_(grid, spec) {
     Object.keys(bySlot).forEach(function (sl) {
       if (bySlot[sl].length > 1) warnings.push('Columns ' + bySlot[sl].map(function (h) { return '"' + h + '"'; }).join(' and ') +
         ' would both be read as the ' + sl + ' — only the last one would show. Rename all but one in the file.');
+    });
+    // FO-28-3: how each remaining column will be SHOWN is decided by its header
+    // and was never said here, so an item column whose code could not be read
+    // became plain information and nobody was told. Both lists are in the
+    // preview; a column whose cells are mostly item answers is also a warning.
+    roles = { code: [], info: [] };
+    headers.forEach(function (h, c) {
+      if (!c || !h || insPayorSlotOf_(h)) return;
+      const role = insPayorColRole_(h);
+      roles[role].push(h);
+      if (role !== 'info') return;
+      let filled = 0, answers = 0;
+      for (let r = 1; r < grid.length; r++) {
+        const v = String(grid[r][c] == null ? '' : grid[r][c]).trim();
+        if (!v) continue;
+        filled++;
+        if (/^(x|accepted|not accepted|need test|testing(\s*\(hold\))?)$/i.test(v)) answers++;
+      }
+      if (filled >= 3 && answers * 2 > filled) warnings.push('Column "' + h + '" holds item answers, but its header does not read as an item code — the lookup would show it as plain information, with no colour. If it is an item, correct the code in the sheet\u2019s header and export again.');
     });
   }
   const blankHeaders = headers.filter(function (h) { return !h; }).length;
@@ -4560,6 +4597,7 @@ function kbDataTableSummary_(grid, spec) {
     blankNameRows: blanks.slice(0, 12),
     blankNameCount: blanks.length,
     warnings: warnings,
+    roles: roles,   // FO-28-3 — { code: [headers], info: [headers] } for a payor table, else null
   };
 }
 /** PURE given the hash (Node-pinned) — cycle 26 F37: what an import WOULD

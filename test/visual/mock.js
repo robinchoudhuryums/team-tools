@@ -949,7 +949,9 @@ function runRecAgo(msAgo, notes) {
       var base = { tab: 'InsurancePayors', label: 'Insurance payor acceptance', rows: 1035, cols: 25,
         headers: ['Payor / Plan', 'Waystar Payor ID', 'Network Status', 'Qualifaction', 'Reimbursement'],
         sample: [], duplicateNames: ['Wellcare (rows 656, 858)'], blankNameRows: [587], blankNameCount: 2,
-        fingerprint: 'c0ffee' + new Array(59).join('0'), warnings: [], replacingRows: 1035, currentNote: 'Traditional Medicare or MA: no power orders in OR, WA, ID, ND, SD, WY or MT.',
+        fingerprint: 'c0ffee' + new Array(59).join('0'), warnings: ['Column "Scooters" holds item answers, but its header does not read as an item code — the lookup would show it as plain information, with no colour. If it is an item, correct the code in the sheet\u2019s header and export again.'], replacingRows: 1035, currentNote: 'Traditional Medicare or MA: no power orders in OR, WA, ID, ND, SD, WY or MT.',
+        // FO-28-3: how each column will be shown, and an item column whose header reads as no code.
+        roles: { code: ['K0823 (Up to 300 lbs)', 'K0825 (Up to 435 lbs)', 'K0861', 'K0816/K0823', 'E1390', 'E0601', 'L0650', 'E2402'], info: ['Payor ID', 'Qualifaction', 'Reimbursement', 'Scooters', 'Last Update'] },
         // PT1a: a source-sheet export is converted, each step listed.
         converted: { from: 'source', sourceRows: 1147, note: 'Traditional Medicare or MA: no power orders in OR, WA, ID, ND, SD, WY or MT.',
           changes: ['Header "Network Last Update" → "Last Update" (it would have been read as the network status).',

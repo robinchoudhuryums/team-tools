@@ -3725,10 +3725,12 @@ function intakeCardStaleText_(n, es, stopped) {
 // thread — the Apps Script sandbox cannot start a worker from another origin
 // (the HB4.1 pdf.js posture) — chosen over Tesseract.js by a spike on card
 // photos (rotated, glare, small: 88 of 88 fields against 67). The code and the
-// models (~30 MB, first use only; the browser keeps them) come from jsDelivr
+// models (~30 MB, first use only; the browser keeps them) come from a CDN
 // at pinned versions, and EVERY file is checked against its SHA-256 below
 // before it runs — a file that does not match is refused, never used.
-var INTAKE_OCR_CDN = 'https://cdn.jsdelivr.net/npm/';
+// FO-26-71: both serve the npm package's own files, so the same checksums hold;
+// the second is asked only when the first fails or serves something else.
+var INTAKE_OCR_CDNS = ['https://cdn.jsdelivr.net/npm/', 'https://unpkg.com/'];
 var INTAKE_OCR_FILES = {
   ort:  { path: 'onnxruntime-web@1.30.0/dist/ort.wasm.min.js', sha256: 'faece07e84faa9001f5104bbe4e5c70861d06cb2376a0dea1fa0ad33a67adc81' },
   mjs:  { path: 'onnxruntime-web@1.30.0/dist/ort-wasm-simd-threaded.mjs', sha256: 'e13f7f94fc51b4ca72b12faeb1ee95f4ace6dfbc8939bc718aabdc0a27c4299b' },
@@ -3789,10 +3791,24 @@ function intakeOcrBeaconText_(kind, file) {
   var key = Object.prototype.hasOwnProperty.call(INTAKE_OCR_FILES, file) ? file : 'unknown';
   return 'Intake card reader: ' + (kind === 'checksum' ? 'a pinned file failed its checksum' : 'failed (' + String(kind).replace(/[^a-z]/g, '') + ')') + ' — file ' + key;
 }
-/** One pinned file, checked: resolves to its bytes, or rejects naming the file. */
+/** One pinned file, from the first source whose bytes match its checksum:
+ *  resolves to its bytes, or rejects naming the file. When no source did, a
+ *  file that FAILED its checksum is the reason given over one that could not be
+ *  downloaded — it is the one an admin must hear about. */
 function intakeOcrFetch_(key) {
+  var seen = null;
+  var tryAt = function (i) {
+    return intakeOcrFetchFrom_(INTAKE_OCR_CDNS[i], key).then(null, function (e) {
+      if (!seen || (e && e.kind === 'checksum')) seen = e;
+      if (i + 1 < INTAKE_OCR_CDNS.length) return tryAt(i + 1);
+      throw seen;
+    });
+  };
+  return tryAt(0);
+}
+function intakeOcrFetchFrom_(cdn, key) {
   var f = INTAKE_OCR_FILES[key];
-  return fetch(INTAKE_OCR_CDN + f.path, { credentials: 'omit' })
+  return fetch(cdn + f.path, { credentials: 'omit' })
     .then(function (r) { if (!r.ok) throw intakeOcrErr_('download', key, 'could not download ' + key); return r.arrayBuffer(); },
       function () { throw intakeOcrErr_('download', key, 'could not download ' + key); })   // the request itself failed (blocked, offline)
     .then(function (buf) {

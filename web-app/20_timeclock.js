@@ -11897,6 +11897,10 @@ function empDocTemplateValidate_(payload) {
   const bodyMd = String(payload.bodyMd || '');
   if (!bodyMd.trim()) return { ok: false, error: 'Template body is required.' };
   if (bodyMd.length > EMPDOC_BODY_MAX) return { ok: false, error: 'Template body is too long.' };
+  // FO-28-37: the issue refuses this body, so a template must not be saved with
+  // it — the refusal came only when someone tried to use the template.
+  const linked = empDocBodyLinkedImage_(bodyMd);
+  if (linked) return { ok: false, error: linked.error };
   const fv = empDocValidateFields_(payload.fields);
   if (!fv.ok) return { ok: false, error: fv.error };
   return { ok: true, tpl: {

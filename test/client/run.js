@@ -15309,7 +15309,7 @@ vm.runInContext('var US_STATE_CODES = ' + JSON.stringify(
 // Cycle 22 Batch 5: the parser's helpers (K1/K3 clause parser, the word-bounded
 // registry matcher) and the K4 state/city normalisers ride the same sandbox.
 vm.runInContext((serverSource().match(/const US_STATE_NAMES = \{[\s\S]*?\};/) || [''])[0].replace(/^const /, 'var '), _vmCtx);
-['oopRegistryNamesIn_', 'oopRadiusClause_', 'oopExceptStatesClause_', 'locStateCode_', 'locCityNorm_', 'locCityUnreadable_', 'oopRuleLabel_', 'oopMilesFmt_'].forEach((f) =>
+['insDcPad_', 'oopRegistryNamesIn_', 'oopRadiusClause_', 'oopExceptStatesClause_', 'locStateCode_', 'locCityNorm_', 'locCityUnreadable_', 'oopRuleLabel_', 'oopMilesFmt_'].forEach((f) =>
   vm.runInContext(extractRawFunction('Code.js', f), _vmCtx, { filename: f }));
 vm.runInContext(extractRawFunction('Code.js', 'oopEligibilityParse_'), _vmCtx, { filename: 'oopEligibilityParse_' });
 vm.runInContext(extractRawFunction('Code.js', 'oopEligibilityForPayment_'), _vmCtx, { filename: 'oopEligibilityForPayment_' });
@@ -16810,6 +16810,7 @@ console.log('\nCode.js — insurance payor lookup (operator batch 3)');
 const _insCtx = vm.createContext({});
 vm.runInContext(extractRawFunction('Code.js', 'insPayorScore_'), _insCtx, { filename: 'insPayorScore_' });
 vm.runInContext(extractRawFunction('Code.js', 'insPayorRowObj_'), _insCtx, { filename: 'insPayorRowObj_' });
+vm.runInContext(extractRawFunction('Code.js', 'insPayorColRole_'), _insCtx);   // FO-28-3
 vm.runInContext(extractRawFunction('Code.js', 'insPayorCatchAll_'), _insCtx, { filename: 'insPayorCatchAll_' });   // PT2
 vm.runInContext(extractRawFunction('Code.js', 'insCodeGroupSplit_'), _insCtx, { filename: 'insCodeGroupSplit_' });   // PT4
 vm.runInContext(extractRawFunction('Code.js', 'hcpcsParse_'), _insCtx, { filename: 'hcpcsParse_' });   // cycle 28 F1: a detail's role
@@ -33709,7 +33710,7 @@ const c23Elig_ = (() => {
     US_STATE_CODES: vm.runInNewContext(/const US_STATE_CODES = (\[[\s\S]*?\]);/.exec(codeSrc)[1]),
     US_STATE_NAMES: vm.runInNewContext('(' + /const US_STATE_NAMES = (\{[\s\S]*?\});/.exec(codeSrc)[1] + ')'),
     KB_GEO_US_COUNTRIES: m5bConst_('KB_GEO_US_COUNTRIES') });
-  ['oopRegistryNamesIn_', 'oopRadiusClause_', 'oopExceptStatesClause_', 'oopEligibilityParse_', 'oopEligibilityForPayment_', 'locStateCode_',
+  ['insDcPad_', 'oopRegistryNamesIn_', 'oopRadiusClause_', 'oopExceptStatesClause_', 'oopEligibilityParse_', 'oopEligibilityForPayment_', 'locStateCode_',
     'locCityNorm_', 'locCityMatches_', 'locCityUnreadable_', 'oopBodyHasLine_', 'kbGeoOutsideUs_', 'kbGeoOutsideUsMsg_',
     'locHeaderRole_', 'locRowKind_', 'getLocationAcceptance_', 'kbGeocodeOne_', 'locWarehouseExcludes_']
     .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx, { filename: 'c23#' + f }));
@@ -44046,7 +44047,7 @@ test('HBR3-c: the quiz screens keep the refresh\'s rules — every header card i
   assert.strictEqual(sb.hbQuizStanding_([Object.assign(F(9 * H), { email: 'b@x.org' })], [], 'a@x.org', 'q-1', 10 * H).lastMs, null, 'another reader\'s attempt is not theirs');
 });
 
-test('HB4.1-e: the viewer loads ONE pinned pdf.js build only when a form is opened, runs it on the page\'s thread, never evaluates font code, and the harness serves the same build (cycle 26 F56: fetched and checksum-checked, cdnjs then jsDelivr)', () => {
+test('HB4.1-e: the viewer loads ONE pinned pdf.js build only when a form is opened, runs it on the page\'s thread, never evaluates font code, and the harness serves the same build (cycle 26 F56: fetched and checksum-checked)', () => {
   const page = fs.readFileSync(path.join(HB_ROOT, 'handbook-app/script_handbook.html'), 'utf8');
   const ver = /var HB_PDFJS_VERSION = '(\d+\.\d+\.\d+)';/.exec(page);
   assert.ok(ver, 'an exact version');
@@ -45438,7 +45439,7 @@ console.log('\nOperator round 2026-11-06 — ED3 (Employee Docs finished documen
 const ed3Ctx_ = () => {
   const ed = fs.readFileSync(path.join(PA_WEB, 'train/script_empdocs.html'), 'utf8');
   const ctx = vm.createContext({ String, Number, Math, RegExp, Object, Array });
-  ['ED_BOX_FS', 'ED_BOX_FS_MIN', 'ED_WINANSI_EXTRA', 'ED_COPY_MAX_BYTES', 'ED_PDFLIB_URL', 'ED_PDFLIB_SHA256'].forEach((n) => {
+  ['ED_BOX_FS', 'ED_BOX_FS_MIN', 'ED_WINANSI_EXTRA', 'ED_COPY_MAX_BYTES', 'ED_PDFLIB_SOURCES', 'ED_PDFLIB_SHA256'].forEach((n) => {
     const m = new RegExp('var ' + n + ' = [^;]+;').exec(ed); assert.ok(m, n); vm.runInContext(m[0], ctx);
   });
   ['edWinAnsi_', 'edFillDate_', 'edFillPoint_', 'edFillWrap_', 'edFillLayout_', 'edFillEllipsis_', 'edCopyLabel_', 'edMdBlocks_'].forEach((n) => vm.runInContext(extractFnFrom(ed, n), ctx));
@@ -45488,10 +45489,10 @@ test('ED3: every page of a copy says it is one — when, from which original (it
 test('ED3: pdf-lib loads only when a copy is made, from the pinned version whose SHA-256 is checked before it runs (and run from the checked bytes, never a second download); a failed load is not kept; the copy limit mirrors the server\'s (source + the installed file)', () => {
   const { ctx, ed } = ed3Ctx_();
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'package.json'), 'utf8'));
-  assert.strictEqual(ctx.ED_PDFLIB_URL, 'https://cdn.jsdelivr.net/npm/pdf-lib@' + pkg.devDependencies['pdf-lib'] + '/dist/pdf-lib.min.js', 'the URL names the version the harness installs');
+  const pv = 'pdf-lib@' + pkg.devDependencies['pdf-lib'] + '/dist/';
+  assert.deepStrictEqual(hJ(ctx.ED_PDFLIB_SOURCES), ['https://cdn.jsdelivr.net/npm/' + pv, 'https://unpkg.com/' + pv], 'both sources name the version the harness installs (FO-26-71: there was one)');
   const loader = extractFnFrom(ed, 'edPdfLib_');
-  assert.ok(/crypto\.subtle\.digest\('SHA-256', buf\)/.test(loader) && /if \(edHex_\(d\) !== ED_PDFLIB_SHA256\) throw/.test(loader), 'checked, refused on a mismatch');
-  assert.ok(/s\.textContent = new TextDecoder\(\)\.decode\(buf\)/.test(loader) && !/\.src\s*=/.test(loader), 'run from the checked bytes');
+  assert.ok(/edCheckedScript_\(ED_PDFLIB_SOURCES, 'pdf-lib\.min\.js', ED_PDFLIB_SHA256, ED_PDFJS_TIMEOUT_MS\)/.test(loader) && !/fetch\(|\.src\s*=/.test(loader), 'through the one checked loader (F56 pins what it does): hashed, refused on a mismatch, run from the checked bytes, ended when it hangs');
   assert.ok(/ED_PDFLIB\.state = lib \? 'ready' : ''/.test(loader), 'a failure is not kept (g129)');
   assert.strictEqual(ctx.ED_COPY_MAX_BYTES, Number(/const EMPDOC_COPY_MAX_BYTES = (\d+);/.exec(serverSource())[1]));
   const css = fs.readFileSync(path.join(PA_WEB, 'styles.html'), 'utf8');
@@ -45580,9 +45581,10 @@ const ed4ServerCtx_ = (extra) => {
 const ed4Client_ = () => {
   const ed = fs.readFileSync(path.join(PA_WEB, 'train/script_empdocs.html'), 'utf8');
   const ctx = vm.createContext({ String, Number, Math, RegExp, Object, Array,
+    icon: () => '', ED_IMAGE_REFUSED_TEXT: '[Image not shown]',
     esc: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;') });
   const m = /var ED_LOGO_MAX_BYTES = [^;]+;/.exec(ed); assert.ok(m); vm.runInContext(m[0], ctx);
-  ['edDocSegments_', 'edLetterheadHtml_', 'edInsertDirective_'].forEach((n) => vm.runInContext(extractFnFrom(ed, n), ctx));
+  ['edDocSegments_', 'edDocRefuseImages_', 'edIssueImageNoteHtml_', 'edLetterheadHtml_', 'edInsertDirective_'].forEach((n) => vm.runInContext(extractFnFrom(ed, n), ctx));
   return { ctx, ed };
 };
 
@@ -45684,6 +45686,12 @@ test('ED4: a written body\'s formatting — :::center / :::right … ::: aligns 
   assert.deepStrictEqual(seg, [{ k: 'md', md: 'Intro', align: '' }, { k: 'md', md: '**Title**', align: 'center' }, { k: 'md', md: 'Body\n', align: '' }, { k: 'pb' },
     { k: 'sig', align: 'right' }, { k: 'md', md: 'left open', align: 'center' }]);
   assert.deepStrictEqual(hJ(ctx.edDocSegments_('Sign [signature] here')), [{ k: 'md', md: 'Sign [signature] here', align: '' }], 'only a line of its own');
+  // FO-26-79: a marker quoted inside a fenced block is that block's text.
+  const F = (md) => hJ(ctx.edDocSegments_(md)).map((x) => x.k);
+  const fenced = 'Type this:\n```\n:::center\n[signature]\n[page break]\n```\nThen:\n[signature]';
+  assert.deepStrictEqual(hJ(ctx.edDocSegments_(fenced)), [{ k: 'md', md: 'Type this:\n```\n:::center\n[signature]\n[page break]\n```\nThen:', align: '' }, { k: 'sig', align: '' }], 'THE REGRESSION: the example drew a signature block and split the page');
+  assert.deepStrictEqual(F('```\nopen\n[signature]'), ['md', 'sig'], 'an opening with no closing line is no fence (kbMd_\'s rule)');
+  assert.deepStrictEqual(F('```\na\n```\n[page break]\n```\n[signature]\n```'), ['md', 'pb', 'md'], 'a second block is one too, and a marker between them still works');
   const lh = hJ(ctx.edLetterheadHtml_({ name: 'A&B <x>', address: 'l1\nl2', footer: 'f"t', logo: 'data:image/jpeg;base64,QUJD' }));
   assert.ok(/A&amp;B &lt;x&gt;/.test(lh.head) && /l1<br>l2/.test(lh.head) && /src="data:image\/jpeg;base64,QUJD"/.test(lh.head) && /f&quot;t/.test(lh.foot));
   assert.ok(!/<img/.test(ctx.edLetterheadHtml_({ name: 'A', logo: 'data:image/svg+xml;base64,PHN2Zz4=' }).head), 'no SVG (it can carry script)');
@@ -46442,7 +46450,7 @@ function pt1aCtx_(extra) {
   // PT2: the converter's helpers and the state names it reads sections by.
   vm.runInContext((serverSource().match(/const US_STATE_NAMES = \{[\s\S]*?\};/) || [''])[0].replace(/^const /, 'var '), ctx);
   vm.runInContext((serverSource().match(/const INS_CODE_HEADER_FIXES = \{[\s\S]*?\n\};/) || [''])[0].replace(/^const /, 'var '), ctx);   // PT4
-  ['hcpcsParse_', 'insCodeHeaderClean_', 'insPayorFromSource_', 'insPayorRowObj_', 'insPayorSlotOf_',
+  ['hcpcsParse_', 'insCodeHeaderClean_', 'insPayorFromSource_', 'insPayorRowObj_', 'insPayorColRole_', 'insPayorSlotOf_',
     'insPayorNoteTidy_', 'insPayorCatchAll_', 'insStateLead_', 'insEditDistance_', 'insColLetter_',
     'insPlanStatesNamed_', 'insNetworkTidy_', 'insPayorBelowKey_', 'insPayorValueTidy_', 'insCodeGroupSplit_']
     .forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), ctx));
@@ -46622,7 +46630,7 @@ function pt1aImportCtx_(sheet, props) {
     propSetBounded_: (k, v) => { book.bounded.push(k); props[k] = v; return v.length; },
     getKbSS_: () => ({ getSheetByName: () => sheet, insertSheet: () => sheet }),
     writeAuditLog_: (e, a, x, y, z, n, d) => { book.audits.push(d); } });
-  ['sheetSafe_', 'sheetTextRows_', 'kbParseCsv_', 'kbDataTableSummary_', 'sheetReplaceBody_', 'kbImportDataTable', 'kbDataTableFingerprint_', 'kbSha256Hex_',
+  ['sheetSafe_', 'sheetTextRows_', 'kbParseCsv_', 'kbDataTableSummary_', 'insPayorColRole_', 'sheetReplaceBody_', 'kbImportDataTable', 'kbDataTableFingerprint_', 'kbSha256Hex_',
     'hcpcsParse_', 'insCodeHeaderClean_', 'insPayorFromSource_', 'insPayorSlotOf_', 'insPayorNotesParse_', 'insPayorNotes_',
     'insPayorNoteTidy_', 'insPayorCatchAll_', 'insStateLead_', 'insEditDistance_', 'insColLetter_',
     'insPlanStatesNamed_', 'insNetworkTidy_', 'insPayorBelowKey_', 'insPayorValueTidy_', 'insCodeGroupSplit_']
@@ -46717,7 +46725,7 @@ test('PT1a: the standing note rides every insurance answer and a note that canno
 test('PT1a: the Admin preview lists every conversion step and the note it will set (or that it will remove it), escaped; a tab-shaped file says the note stays; the table list shows the note, none, or why it cannot be read (driven)', () => {
   const ctx = vm.createContext({ String, Array, esc: (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
     icon: () => '<svg></svg>' });
-  ['cnDTablePreviewHtml_', 'cnDTableRowHtml_'].forEach((n) => vm.runInContext(extractFunction('cn/script_callnotes.html', n), ctx));
+  ['cnDTablePreviewHtml_', 'cnDTableRolesHtml_', 'cnDTableRowHtml_'].forEach((n) => vm.runInContext(extractFunction('cn/script_callnotes.html', n), ctx));
   const base = { rows: 3, cols: 17, headers: ['Insurance'], warnings: [], duplicateNames: [], blankNameCount: 0, replacingRows: 2, tab: 'InsurancePayors' };
   let html = ctx.cnDTablePreviewHtml_('InsurancePayors', 'src.csv', Object.assign({}, base, {
     converted: { from: 'source', sourceRows: 5, note: 'No <b>power</b> orders', changes: ['Header "Network Last Update" → "Last Update" (x).', 'a <i>b</i>'] } }));
@@ -46777,7 +46785,7 @@ function pt1SearchCtx_(tabs, rawNotes) {
   const ctx = vm.createContext({ String, Array, Object, Math, Number, JSON, RegExp,
     INS_PAYOR_TAB: 'InsurancePayors', INS_PAYOR_TOP: 8, INS_PAYOR_ALSO_MAX: 12, INS_PAYOR_MAX_ROWS: 5000, INS_PAYOR_NOTE_PROP: 'INS_PAYOR_NOTE', INS_PAYOR_STALE_DAYS: 90,
     // Cycle 28 F2: the near-spelling step's bounds, read from the config itself.
-    INS_PAYOR_NEAR_MIN_LEN: m5bConst_('INS_PAYOR_NEAR_MIN_LEN'), INS_PAYOR_NEAR_LONG: m5bConst_('INS_PAYOR_NEAR_LONG'),
+    INS_PAYOR_NEAR_MIN_LEN: m5bConst_('INS_PAYOR_NEAR_MIN_LEN'), INS_PAYOR_NEAR_LONG: m5bConst_('INS_PAYOR_NEAR_LONG'), INS_PAYOR_PROGRAM_WORDS: m5bConst_('INS_PAYOR_PROGRAM_WORDS'),
     INS_PAYOR_NEAR_MAX_WORDS: m5bConst_('INS_PAYOR_NEAR_MAX_WORDS'), INS_PAYOR_NEAR_MAX_READS: m5bConst_('INS_PAYOR_NEAR_MAX_READS'),
     KB_DATA_TABLES: { InsurancePayors: { tab: 'InsurancePayors', payorTable: 'Medicare / MA' }, OopPricing: { tab: 'X' },
       MedicaidPayors: { tab: 'MedicaidPayors', payorTable: 'Primary Medicaid' } },
@@ -46790,7 +46798,7 @@ function pt1SearchCtx_(tabs, rawNotes) {
   // the state reader and its two tables ride every search context.
   vm.runInContext((serverSource().match(/const US_STATE_CODES = \[[\s\S]*?\];/) || [''])[0].replace(/^const /, 'var ') + '\n' +
     (serverSource().match(/const US_STATE_NAMES = \{[\s\S]*?\};/) || [''])[0].replace(/^const /, 'var '), ctx);
-  ['hcpcsParse_', 'insNameCodeDetail_', 'insPayorRowObj_', 'insPayorCatchAll_', 'insPayorTables_', 'insPayorNotesParse_', 'insPayorNotes_',
+  ['hcpcsParse_', 'insNameCodeDetail_', 'insPayorRowObj_', 'insPayorColRole_', 'insPayorCatchAll_', 'insPayorTables_', 'insPayorNotesParse_', 'insPayorNotes_',
     'insPayorNameKey_', 'insPayorCrossDiff_', 'insCodeGroupSplit_', 'insPayorSlotOf_', 'insPayorBlankCodes_',
     'insDcPad_', 'insStatesIn_', 'insTypoDistance_', 'insPayorNearWords_', 'insPayorNearQuery_', 'searchInsurancePayors']
     .forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), ctx));
@@ -47589,7 +47597,7 @@ test('I2 drafts: the saved drafts are their own ums… key read and written in t
 const i3Ctx_ = () => {
   const src = fs.readFileSync(path.join(PA_WEB, 'intake/script_intake.html'), 'utf8');
   const ctx = vm.createContext({ String, Number, Math, RegExp, Object, Array, JSON, Uint32Array, Uint8Array, Int32Array, Float32Array, Uint8ClampedArray });
-  ['INTAKE_MBI_RE', 'INTAKE_CARD_LABELS', 'INTAKE_CARD_ADVANTAGE_SRC', 'INTAKE_CARD_RX', 'INTAKE_CARD_TAIL_WORDS', 'INTAKE_CARD_PAYERS', 'INTAKE_CARD_FIELDS', 'INTAKE_OCR_FILES', 'INTAKE_OCR_CDN', 'INTAKE_CARD_SURE',
+  ['INTAKE_MBI_RE', 'INTAKE_CARD_LABELS', 'INTAKE_CARD_ADVANTAGE_SRC', 'INTAKE_CARD_RX', 'INTAKE_CARD_TAIL_WORDS', 'INTAKE_CARD_PAYERS', 'INTAKE_CARD_FIELDS', 'INTAKE_OCR_FILES', 'INTAKE_OCR_CDNS', 'INTAKE_CARD_SURE',
     'INTAKE_CARD_PLAN_WORDS', 'INTAKE_CARD_PLAN_SHORT_RE', 'INTAKE_CARD_ONE_WORD', 'INTAKE_CARD_NOT_PLAN_RE', 'INTAKE_CARD_PAYER_WORDS', 'INTAKE_CARD_PAYER_NAMES', 'INTAKE_CARD_WORDS', 'INTAKE_CARD_FAULT_TEXT'].forEach((n) => {
     const i = src.indexOf('var ' + n + ' = ');
     assert.ok(i >= 0, n);
@@ -47714,8 +47722,8 @@ test('I3 cards: the reader runs only in the browser — every file it loads is a
     assert.ok(/^[a-f0-9]{64}$/.test(files[k].sha256), k + ' has a SHA-256');
     assert.ok(/@\d+\.\d+\.\d+\//.test(files[k].path), k + ' is a pinned version');
   });
-  assert.ok(/^https:\/\/cdn\.jsdelivr\.net\/npm\/$/.test(ctx.INTAKE_OCR_CDN));
-  const fetchFn = extractFnFrom(src, 'intakeOcrFetch_');
+  assert.deepStrictEqual(hJ(ctx.INTAKE_OCR_CDNS), ['https://cdn.jsdelivr.net/npm/', 'https://unpkg.com/'], 'the two that serve the npm package\'s own files (FO-26-71)');
+  const fetchFn = extractFnFrom(src, 'intakeOcrFetchFrom_');
   assert.ok(/crypto\.subtle\.digest\('SHA-256', buf\)/.test(fetchFn) && /if \(intakeOcrHex_\(d\) !== f\.sha256\) throw/.test(fetchFn), 'checked, and refused on a mismatch');
   const eng = extractFnFrom(src, 'intakeOcrEngine_');
   assert.ok(/s\.textContent = new TextDecoder\(\)\.decode\(got\.ort\)/.test(eng) && !/s\.src\s*=/.test(eng), 'the runtime runs from the checked bytes');
@@ -47724,7 +47732,7 @@ test('I3 cards: the reader runs only in the browser — every file it loads is a
   const start = src.indexOf('// ── I3 (operator 2026-11-06)');
   const block = src.slice(start, src.indexOf('// ── Draft autosave', start));
   assert.ok(start > 0 && !/google\.script\.run/.test(block), 'no image or value is sent to the server to be read');
-  assert.ok(/fetch\(INTAKE_OCR_CDN \+ f\.path/.test(block) && (block.match(/fetch\(/g) || []).length === 1, 'the one fetch is a pinned file');
+  assert.ok(/fetch\(cdn \+ f\.path/.test(block) && (block.match(/fetch\(/g) || []).length === 1, 'the one fetch is a pinned file');
   assert.ok(/intakeResetFormSubject_\(form\);/.test(extractFnFrom(src, 'intakeClearForm_')) && /delete INTAKE_CARD\[form\]/.test(extractFnFrom(src, 'intakeResetFormSubject_')), 'what was read goes with the form (through the one reset, F1)');
 });
 
@@ -47957,7 +47965,7 @@ test('F75 (cycle 26): a card-reader failure says WHICH — only "start" blames t
   assert.strictEqual(b('checksum', 'https://evil.example/x?patient=Ana'), 'Intake card reader: a pinned file failed its checksum — file unknown', 'only an allowlisted key rides the beacon (g146)');
   assert.strictEqual(b('download', 'wasm'), 'Intake card reader: failed (download) — file wasm');
   // Source: the fetch tags each failure, and the read passes the kind on and beacons only a checksum failure.
-  const fetchFn = extractFnFrom(src, 'intakeOcrFetch_');
+  const fetchFn = extractFnFrom(src, 'intakeOcrFetchFrom_');
   assert.ok(/if \(!r\.ok\) throw intakeOcrErr_\('download', key/.test(fetchFn) && /function \(\) \{ throw intakeOcrErr_\('download', key/.test(fetchFn), 'a refused and a failed request are both "download"');
   assert.ok(/!== f\.sha256\) throw intakeOcrErr_\('checksum', key/.test(fetchFn), 'a file that is not the pinned file is "checksum"');
   const read = extractFnFrom(src, 'intakeCardRead_');
@@ -48760,7 +48768,7 @@ test('F37 (cycle 26): the Admin client hands the write the fingerprint of the pr
 
 test('Cycle 28 Batch 18 SF-10 (driven): a payor import that replaced the table but could not save its import date SAYS so, and a preview that could not read the current note says it cannot tell what changes — both were sent and never shown', () => {
   const ctx = vm.createContext({ String, Array, esc: (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'), icon: () => '' });
-  ['cnDTableAfterWarnings_', 'cnDTablePreviewHtml_'].forEach((n) => vm.runInContext(extractFunction('cn/script_callnotes.html', n), ctx));
+  ['cnDTableAfterWarnings_', 'cnDTablePreviewHtml_', 'cnDTableRolesHtml_'].forEach((n) => vm.runInContext(extractFunction('cn/script_callnotes.html', n), ctx));
   assert.strictEqual(ctx.cnDTableAfterWarnings_({ importDateWarning: 'The table was replaced, but its import date could not be saved (x).' }),
     'The table was replaced, but its import date could not be saved (x).', 'THE REGRESSION GUARD: the import-date warning reaches the sticky toast');
   assert.strictEqual(ctx.cnDTableAfterWarnings_({ noteWarning: 'a', importDateWarning: 'd', auditWarning: 'b' }), 'a d b', 'beside the other two, in the order the server met them');
@@ -48925,6 +48933,13 @@ test('F13 (cycle 26): "verified" is ONE rule — a signature row, nothing mismat
   pdfCalls = 0;
   v = V(withPdf, row, { pdf: false });
   assert.deepStrictEqual([pdfCalls, v.pdfMatch, v.verified, v.unchecked], [0, null, true, []], 'pdf:false reads no bytes and does not count the PDF as unchecked');
+  // FO-28-37: a stored body that names an image by its address — the text is checked, the picture is not.
+  const im = Object.assign({}, d, { bodyMd: 'See ![chart](https://ex.org/a.png)' });
+  im.contentHash = c.empDocContentHash_(im.bodyMd, im.title, im.docType, im.empId, im.fieldsRaw);
+  const imRow = row.slice(); imRow[5] = c.empDocSignatureHash_(im.contentHash, im.empId, im.docId, String(row[2] || ''), String(row[4] || ''), im.responsesRaw, undefined, String(row[6] || ''));
+  v = V(im, null);
+  assert.deepStrictEqual([v.contentMatch, v.tampered, v.verified, v.unchecked.length, /not covered by the integrity check/.test(v.imageNote)], [true, false, false, 1, true], 'unsigned: said, never tampering');
+  assert.strictEqual(V(d, null).imageNote, '', 'no image: nothing to say');
   // The client: green only on `verified`.
   const ctx = vm.createContext({ String });
   vm.runInContext(extractFnFrom(c26EdSrc_(), 'edVerifyToast_'), ctx);
@@ -48943,6 +48958,10 @@ test('F13 (cycle 26): "verified" is ONE rule — a signature row, nothing mismat
   t = T({ signed: false, contentMatch: true, pdfMatch: null, hasPdf: true, pdfNote: 'The PDF could not be read.', unchecked: ['the PDF could not be read'] });
   assert.deepStrictEqual([t.tone, /The PDF could not be checked: The PDF could not be read\./.test(t.text)], ['warn', true]);
   assert.deepStrictEqual(T({ signed: false, contentMatch: true, unchecked: [] }), { tone: 'info', text: 'Not signed yet.' });
+  const NOTE = 'An image in this document is named by its address only.';
+  assert.deepStrictEqual(T({ signed: false, contentMatch: true, unchecked: ['i'], imageNote: NOTE }), { tone: 'warn', text: 'Not signed yet — ' + NOTE });
+  assert.deepStrictEqual(T(Object.assign({}, signed, { verified: false, unchecked: ['i'], imageNote: NOTE })), { tone: 'warn', text: 'Signed — ' + NOTE + ' Integrity NOT verified.' }, 'its own reason — never "legacy row", which it is not');
+  assert.ok(/legacy row — no stored hash to verify\. An image in/.test(T(Object.assign({}, signed, { verified: false, match: null, unchecked: ['no signature hash is on record', 'i'], imageNote: NOTE })).text), 'and both when both are true');
   assert.strictEqual(T({ signed: false, contentMatch: false, unchecked: [] }).tone, 'error');
   assert.ok(/edVerifyToast_\(res\)/.test(extractFnFrom(c26EdSrc_(), 'edVerify_')) && /\{ sticky: true \}/.test(extractFnFrom(c26EdSrc_(), 'edVerify_')), 'Verify shows that verdict, and one that is not a pass stays on screen');
   assert.ok(/return empDocVerdict_\(d, empDocLatestSigRow_\(d\.docId\)\);/.test(stripJsComments_(extractRawFunction('Code.js', 'verifyDocSignature'))), 'the endpoint returns the shared verdict');
@@ -49186,7 +49205,7 @@ test('F44 + F64 (cycle 26): a converted Google Doc\'s images are taken out (and 
   assert.ok(/id="ed-box-page"/.test(ed) && /id="ed-box-add"/.test(ed) && /addBox\.addEventListener\('click', edAddBoxAtCentre_\)/.test(ed) && /\.ed-pdf-retry \{/.test(ed), 'the control is on the form, and the retry row has a rule (g140)');
 });
 
-testNeedsDeps(['pdfjs-dist'], 'F56 (cycle 26): both apps fetch pdf.js, check its SHA-256 and run the checked bytes — the pinned hashes are the installed pdfjs-dist files\', from cdnjs then jsDelivr; a failed load is not kept; no script tag points at a CDN (driven over the files)', () => {
+testNeedsDeps(['pdfjs-dist'], 'F56 (cycle 26): both apps fetch pdf.js, check its SHA-256 and run the checked bytes — the pinned hashes are the installed pdfjs-dist files\', from jsDelivr, unpkg, then cdnjs; a failed load is not kept; no script tag points at a CDN (driven over the files)', () => {
   const crypto = require('crypto');
   const ed = c26EdSrc_(), hb = fs.readFileSync(path.join(HB_ROOT, 'handbook-app/script_handbook.html'), 'utf8');
   const pkg = JSON.parse(fs.readFileSync(path.join(HB_ROOT, 'package.json'), 'utf8'));
@@ -49199,7 +49218,8 @@ testNeedsDeps(['pdfjs-dist'], 'F56 (cycle 26): both apps fetch pdf.js, check its
   const a = read(ed, 'ED'), b = read(hb, 'HB');
   assert.deepStrictEqual(a, b, 'Team Tools and the handbook app carry the same version, sources, files and hashes');
   assert.strictEqual(a.version, (pkg.devDependencies || {})['pdfjs-dist'], 'the version the harness installs');
-  assert.deepStrictEqual(a.sources, ['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/' + a.version + '/', 'https://cdn.jsdelivr.net/npm/pdfjs-dist@' + a.version + '/build/']);
+  assert.deepStrictEqual(a.sources, ['https://cdn.jsdelivr.net/npm/pdfjs-dist@' + a.version + '/build/', 'https://unpkg.com/pdfjs-dist@' + a.version + '/build/', 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/' + a.version + '/'],
+    'FO-26-71: the two that serve the npm package (what the hashes are of) before the one whose copy was never compared with them');
   assert.deepStrictEqual(a.files.map((f) => f[0]), ['pdf.min.js', 'pdf.worker.min.js']);
   a.files.forEach((f) => {
     const bytes = fs.readFileSync(path.join(HB_ROOT, 'node_modules/pdfjs-dist/build', f[0]));
@@ -58077,6 +58097,7 @@ test('26post O1: the email — an order from the sheet names the item, code, del
   let taxFlag = false;
   c.getFlag_ = () => taxFlag;
   vm.runInContext("var OOP_ORDER_ELIG = ['yes', 'no', 'unknown', 'unchecked']; var OOP_ORDER_WHY_MAX = 300; var KB_MAP_QUERY_MAX = 200; var OOP_IMAGE_KEY_RE = /^oopimg-[a-f0-9]{24}$/;", c);
+  c.OOP_MANUAL_NOTE = m5bConst_('OOP_MANUAL_NOTE');
   ['oopOrderItems_', 'oopPicCid_', 'oopPicRowHtml_', 'oopOrderElig_', 'oopOrderEligText_', 'renderOopDetailsHtml_', 'renderOopSheetOrderHtml_', 'buildCallNoteEmailText_', 'generateOOPResolutionText_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
   const P = { warnSoft: '#f', warn: '#w', warnDeep: '#d', ink: '#i', muted: '#m' };
   const d = { source: 'sheet', item: 'Scout <img src=x>', code: 'K0800', method: 'W/ Shipping Cost', unitPrice: '$1,070.00', effective: '09/16/2026', qty: 2, subtotal: '2140.00', taxAmt: '', totalCost: '2140.00',
@@ -58090,7 +58111,8 @@ test('26post O1: the email — an order from the sheet names the item, code, del
   assert.ok(/Est\. Sales Tax/.test(c.renderOopDetailsHtml_(Object.assign({}, d, { taxAmt: '176.55' }), P)), 'the tax row with it on');
   taxFlag = false;
   const man = c.renderOopDetailsHtml_({ source: 'manual', baseCost: '10.00', shippingCost: '5.00', shippingLabel: 'Custom', totalCost: '15.00' }, P);
-  assert.ok(/Price entered by hand — not from the OOP pricing sheet\./.test(man) && /Base Cost/.test(man), 'by hand: the old breakdown, said to be by hand');
+  assert.ok(/Price entered by hand — not from the OOP pricing sheet\. The delivery area was not checked\./.test(man) && /Base Cost/.test(man), 'by hand: the old breakdown, said to be by hand — and that nobody checked the area (FO-28-5)');
+  assert.ok(/Total: +\$15\.00\n +\(Price entered by hand — not from the OOP pricing sheet\. The delivery area was not checked\.\)/.test(c.buildCallNoteEmailText_({}, { updateInfo: 'OOP Order', departments: [], oopDetails: { source: 'manual', baseCost: '10.00', taxAmt: '0.00', shippingCost: '5.00', shippingLabel: 'Custom', totalCost: '15.00' } }, 'S')), 'the plain-text copy too');
   const txt = c.buildCallNoteEmailText_({ resolution: 'Told her the total' }, { updateInfo: 'OOP Order', departments: [], oopDetails: d, shippingDetails: { patResp: 'Collected', verifiedAddr: true } }, 'S');
   assert.ok(/Item:\s+Scout <img src=x> \(K0800\)/.test(txt) && /Quantity:\s+2/.test(txt) && /Delivery area: OUTSIDE the delivery area\n {4}Dallas does not deliver this item\n {4}180 mi <b>\n/.test(txt) && !/price effective/.test(txt), 'the plain-text copy carries the same');
   assert.ok(/Resolution:\n {2}Told her the total\n\n {2}OOP Order Processed\n {2}Collected Total: \$2140\.00\n/.test(txt), 'the rep\'s words first, then the order\'s rows: ' + txt);
@@ -58980,7 +59002,7 @@ test('Cycle 28 F1: the page asks the SERVER whether a cell is an acceptance answ
 
 function c28NearCtx_() {
   const c = vm.createContext({ String, Array, Object, Math, Number, JSON, RegExp,
-    INS_PAYOR_NEAR_MIN_LEN: m5bConst_('INS_PAYOR_NEAR_MIN_LEN'), INS_PAYOR_NEAR_LONG: m5bConst_('INS_PAYOR_NEAR_LONG'),
+    INS_PAYOR_NEAR_MIN_LEN: m5bConst_('INS_PAYOR_NEAR_MIN_LEN'), INS_PAYOR_NEAR_LONG: m5bConst_('INS_PAYOR_NEAR_LONG'), INS_PAYOR_PROGRAM_WORDS: m5bConst_('INS_PAYOR_PROGRAM_WORDS'),
     INS_PAYOR_NEAR_MAX_WORDS: m5bConst_('INS_PAYOR_NEAR_MAX_WORDS'), INS_PAYOR_NEAR_MAX_READS: m5bConst_('INS_PAYOR_NEAR_MAX_READS') });
   vm.runInContext((serverSource().match(/const US_STATE_CODES = \[[\s\S]*?\];/) || [''])[0].replace(/^const /, 'var ') + '\n' +
     (serverSource().match(/const US_STATE_NAMES = \{[\s\S]*?\};/) || [''])[0].replace(/^const /, 'var '), c);
@@ -59010,7 +59032,10 @@ test('Cycle 28 F2: insPayorNearWords_ — a typed word is read as a sheet word o
   const N = (q, g, t) => hJ(c.insPayorNearWords_(q, t || T, g || []));
   assert.deepStrictEqual(N('humanna gold'), [{ typed: 'humanna', read: ['humana'] }], 'THE FINDING: "humanna" is one letter from a word the sheet has; "gold" is on the sheet and is left alone');
   assert.deepStrictEqual(N('medicare gold'), [], 'a word the sheets KNOW is never a typo — medicare is not read as medicaid');
-  assert.deepStrictEqual(N('medicade'), [{ typed: 'medicade', read: ['medicare', 'medicaid'] }], 'a long word may be two slips off; the nearer spelling first');
+  assert.deepStrictEqual(N('medicade'), [{ typed: 'medicade', read: ['medicaid'] }], 'FO-28-2, THE REGRESSION: one letter from "medicare", so a misspelled Medicaid was read as the other program first — the same consonants win');
+  assert.deepStrictEqual([N('medicaire'), N('medicair'), N('medicaide'), N('mediciad')].map((x) => x[0].read), [['medicare'], ['medicare'], ['medicaid'], ['medicaid']], 'each misspelling is the program it sounds like');
+  assert.deepStrictEqual([N('molino', [], ['Molina', 'Moline']), N('medicadde', [], ['Medicaid', 'Medicare'])].map((x) => x[0].read), [['molina', 'moline'], ['medicaid']], 'two with the same consonants are both offered; a doubled letter counts once');
+  assert.deepStrictEqual(N('advantige', [], ['Advantage', 'Advantix Plan']), [{ typed: 'advantige', read: ['advantage'] }], 'a long word may be two slips off');
   assert.deepStrictEqual(N('h1235 plan'), [], 'a plan code is never corrected, and a short word is one slip from too many');
   assert.deepStrictEqual(N('cgna'), [], 'four letters: below the floor');
   assert.deepStrictEqual(N('aenta tx'), [{ typed: 'aenta', read: ['aetna'] }], 'the state is not one of the words');
@@ -59022,10 +59047,9 @@ test('Cycle 28 F2: insPayorNearWords_ — a typed word is read as a sheet word o
   assert.deepStrictEqual(N('unitedhealth care'), [], '"unitedhealth" is inside a word the sheet has (the matcher finds it there)');
   assert.deepStrictEqual(N('wellcre', [['wellcre', 'wellcare']]), [], 'a term the admin\'s synonyms already carry is the alias reader\'s');
   assert.deepStrictEqual(N('zzzzzz gold'), [], 'nothing near: nothing offered');
-  // The limit, stated: the protection is "a word the sheets know". Where NO
-  // searched row carries "medicare", it is two slips from "medicaid" and is
-  // offered as a near spelling — marked as one, with the not-listed rule beside it.
-  assert.deepStrictEqual(N('medicare', [], ['Texas Medicaid']), [{ typed: 'medicare', read: ['medicaid'] }]);
+  // FO-28-2: with only one of the two tables imported, the other program's own
+  // name was offered as a misspelling of it.
+  assert.deepStrictEqual([N('medicare', [], ['Texas Medicaid']), N('Medicaid', [], ['Aetna Medicare'])], [[], []], 'neither program is ever a misspelling of the other, whatever tables are loaded');
   const many = N('humanna aenta cignaa wellcre');
   assert.strictEqual(many.length, c.INS_PAYOR_NEAR_MAX_WORDS, 'at most MAX_WORDS typed words are read this way');
   const reads = N('carex', [], ['Care', 'Cares', 'Carey', 'Caret', 'Carer'])[0].read;
@@ -63954,6 +63978,7 @@ test('28post B6: the emails — several items numbered, each with its own method
   c.esc_ = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   let tax = true; c.getFlag_ = () => tax;
   vm.runInContext("var OOP_ORDER_ELIG = ['yes', 'no', 'unknown', 'unchecked']; var OOP_ORDER_WHY_MAX = 300; var KB_MAP_QUERY_MAX = 200; var OOP_IMAGE_KEY_RE = /^oopimg-[a-f0-9]{24}$/;", c);
+  c.OOP_MANUAL_NOTE = m5bConst_('OOP_MANUAL_NOTE');
   ['oopOrderItems_', 'oopPicCid_', 'oopPicRowHtml_', 'oopOrderElig_', 'oopOrderEligText_', 'renderOopDetailsHtml_', 'renderOopSheetOrderHtml_', 'buildCallNoteEmailText_', 'generateOOPResolutionText_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
   const P = { warnSoft: '#f', warn: '#w', warnDeep: '#d', ink: '#i', muted: '#m' };
   const a = { item: 'Scout <img src=x>', code: 'K0800', method: 'W/ Shipping Cost', unitPrice: '$1,070.00', qty: 2, subtotal: '2140.00', elig: { verdict: 'yes', why: 'In Texas' } };
@@ -66331,6 +66356,72 @@ test('28post BD: what a card says of its recording\'s time, for the rep and for 
   assert.strictEqual(t({ days: 90, day: '2027-01-09', daysLeft: 0 }), 'The call recording is removed tonight.');
   assert.strictEqual(t({ removed: '2027-01-09' }), 'The call recording was removed on 2027-01-09. This item is kept.');
   assert.deepStrictEqual([t(null), t({ days: 0, waiting: false, day: '' })], ['', ''], 'no recording, or kept for good: nothing to say');
+});
+
+console.log('\n28post follow-ons Batch 4 — documents and lookups (2026-12-31)');
+
+test('FO-28-100: a praise card carries the SAME link chips as a coaching card — call note, screenshot, recording, and a QA review for a manager only (driven)', () => {
+  const sb = buildSandbox([]); sb.coachFmtDate_ = (x) => x; sb.coachBadgeChip_ = () => ''; sb.coachAudioChip_ = (it) => (it.audioKey ? '<b>AUDIO</b>' : ''); sb.coachAudioLine_ = () => ''; sb.icon = () => ''; sb.esc = (x) => String(x == null ? '' : x);
+  loadFunction(sb, 'train/script_coaching.html', 'coachLinkChips_'); loadFunction(sb, 'train/script_coaching.html', 'coachRecognitionHtml_');
+  const it = { coachId: 'c1', empId: 'E1', empName: 'Sam', severity: 'praise', whatHappened: 'Great call', noteId: 'n-1', noteDate: '2026-12-20', qaFileId: 'q1', imageKey: 'k', audioKey: 'a', createdAt: '2026-12-21' };
+  const mine = sb.coachRecognitionHtml_([it], true), mgr = sb.coachRecognitionHtml_([it], false);
+  assert.ok(/data-coach-note="n-1"/.test(mine) && /data-coach-img="c1"/.test(mine) && /AUDIO/.test(mine), 'THE REGRESSION: all but the recording were saved and never shown');
+  assert.strictEqual(mine.match(/AUDIO/g).length, 1, 'the recording once');
+  assert.ok(!/data-coach-qa/.test(mine) && /data-coach-qa="q1"/.test(mgr), 'a QA review opens a page only its reviewers reach');
+  assert.ok(!/coach-chip-link/.test(sb.coachRecognitionHtml_([{ coachId: 'c2', whatHappened: 'x' }], true)), 'nothing attached: no chips');
+});
+
+test('FO-28-3: the import preview says how every column of a payor table will be shown — by the ONE rule the cards use — and warns of an answer column whose header reads as no item code (driven)', () => {
+  const c = vm.createContext({ String, Array, Object, Math, Number, RegExp });
+  ['hcpcsParse_', 'insCodeGroupSplit_', 'insPayorCatchAll_', 'insPayorColRole_', 'insPayorSlotOf_', 'insPayorRowObj_', 'kbDataTableSummary_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  const spec = { sourceFormat: 'payorAcceptance', minCols: 2 };
+  const grid = [['Insurance', 'State', 'Network Status', 'K0823', 'Walker: E0143', 'Scooters', 'In UMS System?', 'Payor ID'],
+    ['A', 'TX', 'INN', 'Accepted', 'X', 'Not Accepted', 'Yes', '12'], ['B', 'TX', 'INN', 'X', '', 'X', 'No', '34'], ['C', 'TX', 'OON', '', 'X', 'Testing (Hold)', 'Yes', 'X']];
+  const s = hJ(c.kbDataTableSummary_(grid, spec));
+  assert.deepStrictEqual(s.roles, { code: ['K0823', 'Walker: E0143'], info: ['Scooters', 'In UMS System?', 'Payor ID'] }, 'the reader\'s own columns are neither');
+  const warned = s.warnings.filter((w) => /holds item answers/.test(w));
+  assert.ok(warned.length === 1 && /^Column "Scooters"/.test(warned[0]), 'THE FINDING: an item column with an unreadable header became plain information and nobody was told; a Yes/No fact is not one: ' + s.warnings.join('|'));
+  const roleOf = {}; c.insPayorRowObj_(grid[0], grid[1]).details.forEach((d) => { roleOf[d.label] = d.role; });
+  assert.deepStrictEqual(hJ(roleOf), { K0823: 'code', E0143: 'code', Scooters: 'info', 'In UMS System?': 'info', 'Payor ID': 'info' }, 'the cards say the same of the same headers');
+  assert.strictEqual(c.kbDataTableSummary_([['Item', 'Price'], ['x', '1']], { minCols: 2 }).roles, null, 'a table that is not a payor\'s has no roles');
+  const p = vm.createContext({ String, esc: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;') });
+  vm.runInContext(extractFunction('cn/script_callnotes.html', 'cnDTableRolesHtml_'), p);
+  const h = p.cnDTableRolesHtml_({ code: ['K0823'], info: ['<b>', 'Payor ID'] });
+  assert.ok(/<strong>1 item column<\/strong>/.test(h) && /<code>K0823<\/code>/.test(h) && /<strong>2 information columns<\/strong>/.test(h) && /<code>&lt;b><\/code>/.test(h), h);
+  assert.ok(/none — no header reads as an item code/.test(p.cnDTableRolesHtml_({ code: [], info: [] })) && p.cnDTableRolesHtml_(null) === '');
+  assert.ok(/cnDTableRolesHtml_\(r\.roles\)/.test(extractFunction('cn/script_callnotes.html', 'cnDTablePreviewHtml_')), 'and the preview draws it');
+});
+
+test('FO-26-14: an "except" clause reads the District of Columbia by its full name, as it reads every state (driven)', () => {
+  const c = vm.createContext({ String, Object });
+  ['US_STATE_CODES = \\[[\\s\\S]*?\\];', 'US_STATE_NAMES = \\{[\\s\\S]*?\\};'].forEach((r) => vm.runInContext('var ' + new RegExp('const (' + r + ')').exec(serverSource())[1], c));
+  ['insDcPad_', 'oopExceptStatesClause_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  const X = (t) => hJ(c.oopExceptStatesClause_(t));
+  assert.deepStrictEqual(X('Open (except District of Columbia)'), { states: ['DC'], rest: 'Open' }, 'THE FINDING: three words, so the whole cell could not be read');
+  assert.deepStrictEqual(X('Open except Hawaii, the District of Columbia and Puerto Rico').states, ['HI', 'DC', 'PR']);
+  assert.deepStrictEqual([X('Open except Washington, DC').states, X('Open except D.C.').states, X('Open except Washington').states], [['DC'], ['DC'], ['WA']], 'and the State of Washington is still itself');
+  assert.strictEqual(X('Open except Columbia'), null, 'a city is not the District');
+});
+
+test('FO-28-37: a template may not be saved with a body the issue refuses; a stored document whose body names an image by address is not "verified", and its line says why (driven)', () => {
+  const c = hCtx_();
+  c.EMPDOC_TPL_NAME_MAX = 120;
+  vm.runInContext(extractRawFunction('Code.js', 'empDocTemplateValidate_'), c);
+  const t = (b) => hJ(c.empDocTemplateValidate_({ name: 'T', docType: 'pip', bodyMd: b }));
+  assert.ok(t('Plain text').ok && t('![p](kbimg:kbimg-' + 'a'.repeat(24) + ')').ok);
+  assert.ok(!t('See ![x](https://ex.org/a.png)').ok && /web address/.test(t('See ![x](https://ex.org/a.png)').error), 'THE REGRESSION: saved, and refused only when someone used it');
+  assert.ok(/placeholder/.test(t('![Doc image](kbdoc:1)').error));
+  const v = { signed: true, unchecked: ['an image in it is named by its address only and its picture is not covered'], imageNote: 'N', verified: false, tampered: false };
+  assert.strictEqual(c.empDocRecordState_(v), 'ok', 'the reader has its own note for the image — never "no signature hash on record"');
+  assert.strictEqual(c.empDocRecordState_(Object.assign({}, v, { unchecked: v.unchecked.concat('no signature hash is on record') })), 'unverifiable');
+  assert.strictEqual(c.empDocVerdictLine_(v, 'w'), 'NOT VERIFIED — an image in it is named by its address only and its picture is not covered, so this record could not be checked in full.');
+  assert.ok(/could not be checked\.$/.test(c.empDocVerdictLine_({ unchecked: ['the PDF could not be read'] }, 'w')));
+});
+
+test('FO-28-38: the issue form\'s preview is told apart from a stored document — it says the document cannot be issued with the image (driven)', () => {
+  const { ctx } = ed4Client_();
+  assert.strictEqual(ctx.edIssueImageNoteHtml_(0), '');
+  assert.ok(/An image in this text is not shown, and the document cannot be issued with it:/.test(ctx.edIssueImageNoteHtml_(1)) && /2 images in this text are not shown, and the document cannot be issued with them:/.test(ctx.edIssueImageNoteHtml_(2)));
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

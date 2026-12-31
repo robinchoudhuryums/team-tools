@@ -3600,7 +3600,10 @@ function renderResupplyDetailsHtml_(d, P) {
 }
 /** PURE (Node-pinned) — 26post O1, two parts since 28post Batch 5: the
  *  delivery-area answer an OOP Order carries — {head, lines[]}, the answer and
- *  then its reasons, one to a row. */
+ *  then its reasons, one to a row. "Not checked" is no longer reached by an
+ *  order from the sheet (the server refuses one with no answer — FO-28-1): it
+ *  is the fallback for an answer this version does not know. An order entered
+ *  by hand has no item to look up, and says so itself (OOP_MANUAL_NOTE). */
 function oopOrderEligText_(e) {
   const el = oopOrderElig_(e);
   const lines = el.why ? el.why.split('\n').map(function (t) { return t.trim(); }).filter(Boolean) : [];
@@ -3609,6 +3612,10 @@ function oopOrderEligText_(e) {
   if (el.verdict === 'unknown') return { head: 'Could not be decided', lines: lines };
   return { head: 'Not checked', lines: [] };
 }
+/** FO-28-5: what an order entered by hand says of itself, in both parts of the
+ *  email. The app cannot check a delivery area for an item it does not know,
+ *  and the department was told only that the PRICE is not the sheet's. */
+const OOP_MANUAL_NOTE = 'Price entered by hand — not from the OOP pricing sheet. The delivery area was not checked.';
 function renderOopDetailsHtml_(d, P) {
   if (d && d.source === 'sheet') return renderOopSheetOrderHtml_(d, P);
   let taxDisplay = String(d.taxAmt || '');
@@ -3629,7 +3636,7 @@ function renderOopDetailsHtml_(d, P) {
         `<tr><td style="padding:5px 8px;font-weight:600;color:${P.muted};">Shipping</td><td style="padding:5px 8px;">$${esc_(d.shippingCost || '')} <span style="color:${P.muted};font-size:.85em;">(${esc_(d.shippingLabel || '')})</span></td></tr>` +
         `<tr><td style="padding:7px 8px 5px;font-weight:600;color:${P.muted};border-top:1px solid #e7bda3;">Total Customer Cost</td><td style="padding:7px 8px 5px;font-weight:700;color:${P.warnDeep};border-top:1px solid #e7bda3;">$${esc_(d.totalCost || '')}</td></tr>` +
       `</table>` +
-      (d.source === 'manual' ? `<div style="margin-top:6px;font-size:11px;color:${P.muted};">Price entered by hand — not from the OOP pricing sheet.</div>` : '') +
+      (d.source === 'manual' ? `<div style="margin-top:6px;font-size:11px;color:${P.muted};">${esc_(OOP_MANUAL_NOTE)}</div>` : '') +
     `</div>`
   );
 }
@@ -3723,7 +3730,7 @@ function buildCallNoteEmailText_(callData, selections, subject) {
     lines.push(`  Sales Tax:   ${String(d.taxAmt).charAt(0) === '$' ? d.taxAmt : '$' + d.taxAmt}`);
     lines.push(`  Shipping:    $${d.shippingCost} (${d.shippingLabel})`);
     lines.push(`  Total:       $${d.totalCost}`);
-    if (d.source === 'manual') lines.push('  (Price entered by hand — not from the OOP pricing sheet.)');
+    if (d.source === 'manual') lines.push('  (' + OOP_MANUAL_NOTE + ')');
   }
   if (selections.shippingDetails) {
     const d = selections.shippingDetails;

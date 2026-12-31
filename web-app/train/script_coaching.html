@@ -550,7 +550,10 @@ function coachMonthGroups_(items, cardFn) {
 
 /** 28post Batch 9: a praise item that gave the Positive review badge says so. */
 function coachBadgeChip_(it) { return it.badge ? '<span class="aw-inline">' + awardSvg_('review', 20, 'Gave the Positive review badge') + '</span>' : ''; }
-/** 4b / K3 — compact praise cards: accent-soft, no pill, no action row. */
+/** 4b / K3 — compact praise cards: accent-soft, no pill, no action row.
+ *  FO-28-100: with the SAME link chips as a coaching card (call note, QA review
+ *  for a manager, screenshot, recording) — the composer let praise carry them,
+ *  the server kept them, and only the recording was ever drawn. */
 function coachRecognitionHtml_(praise, mine) {
   var h = '<div class="coach-feed-head"><h2 class="card-label"><span>' + icon('thumbsUp', 14) + ' Recognition</span></h2><span class="coach-feed-note">no acknowledgement needed</span></div>' +
     '<div class="coach-recog">';
@@ -558,7 +561,7 @@ function coachRecognitionHtml_(praise, mine) {
     h += '<div class="coach-recog-card">' +
       '<div class="coach-recog-meta">' + (mine ? esc(it.createdByName || '') : '<strong>' + esc(it.empName || '') + '</strong>') +
         (it.patientTRX ? ' <span class="coach-chip">' + esc(it.patientTRX) + '</span>' : '') +
-        coachBadgeChip_(it) + coachAudioChip_(it) +
+        coachBadgeChip_(it) + coachLinkChips_(it, mine) +
         '<span class="coach-meta">' + esc(coachFmtDate_(it.createdAt)) + '</span></div>' +
       '<div class="coach-recog-body">' + esc(it.whatHappened || '') + '</div>' + coachAudioLine_(it, mine) +
       '</div>';

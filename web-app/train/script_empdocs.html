@@ -126,6 +126,11 @@
   @container (max-width: 64px) or (max-height: 24px) {
     .ed-pdf-box-x { top: auto; bottom: calc(100% + 4px); right: -2px; }
     .ed-pdf-box-x.ed-pdf-box-dup { right: 20px; }
+    /* FO-28-58: with its buttons above it, the name takes the box's whole width —
+       and is never larger than the box: at 11px it ran out of the bottom of a
+       phone's 10px-tall box and, by its padding alone, out of the side of an
+       initials box. The field list below names every box in full. */
+    .ed-pdf-box.is-edit .ed-pdf-box-lbl { box-sizing: border-box; width: 100cqw; max-height: 100cqh; padding: 0 2px; font-size: min(11px, 90cqh); line-height: 100cqh; }
   }
   .ed-zoom { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 8px 0 0; }
   .ed-zoom[hidden] { display: none; }
@@ -773,7 +778,7 @@ function edCloseDoc_() {
 }
 
 // ── Batch H (operator 2026-11-02): documents issued AS A PDF ────────────────
-// The pages are drawn by pdf.js (cdnjs, loaded only when a PDF document is
+// The pages are drawn by pdf.js (from a CDN, loaded only when a PDF document is
 // opened, run on this thread — the HB4.1 posture: the sandbox cannot start a
 // worker from another origin). A field may carry a BOX — a page and a
 // rectangle as fractions of that page — drawn over the page as a highlighted
@@ -785,11 +790,14 @@ var ED_PDF_MAX_BYTES = 4194304;   // = EMPDOC_PDF_MAX_BYTES (pinned)
 // in the app's frame, so it gets the pdf-lib loader's posture — fetched, its
 // SHA-256 checked, and run from the checked bytes. The hashes are the npm
 // package's (pdfjs-dist, the version the harness installs — pinned against the
-// installed files). Two sources serve those bytes; each is tried in turn, so a
-// source that is blocked — or that ever serves something else — is passed over.
+// installed files). Three sources are tried in turn, so one that is blocked — or
+// that ever serves something else — is passed over. FO-26-71: jsDelivr and unpkg
+// serve the npm package itself, which is what the hashes are of, so they come
+// first; cdnjs keeps its own copy, never compared with them, so it is last.
 var ED_PDFJS_VERSION = '3.11.174';
-var ED_PDFJS_SOURCES = ['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/' + ED_PDFJS_VERSION + '/',
-  'https://cdn.jsdelivr.net/npm/pdfjs-dist@' + ED_PDFJS_VERSION + '/build/'];
+var ED_PDFJS_SOURCES = ['https://cdn.jsdelivr.net/npm/pdfjs-dist@' + ED_PDFJS_VERSION + '/build/',
+  'https://unpkg.com/pdfjs-dist@' + ED_PDFJS_VERSION + '/build/',
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/' + ED_PDFJS_VERSION + '/'];
 var ED_PDFJS_FILES = [['pdf.min.js', '5b5799e6f8c680663207ac5b42ee14eed2a406fa7af48f50c154f0c0b1566946'],
   ['pdf.worker.min.js', 'feabdf309770ed24bba31a5467836cdc8cf639c705af27d52b585b041bb8527b']];
 var ED_PDFJS_TIMEOUT_MS = 20000;   // a request that hangs is a failed one, not "Loading the PDF…" for ever
@@ -1546,7 +1554,8 @@ function edDownloadPdf_(bytes, name, msgId) {
 // and the certificate stays the record. pdf-lib is fetched only when a copy is
 // first made, from a pinned version whose SHA-256 is checked before it runs
 // (the I3 reader's posture); a failed load is not kept (g129).
-var ED_PDFLIB_URL = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js';
+// FO-26-71: two sources of the npm package's own file, tried in turn.
+var ED_PDFLIB_SOURCES = ['https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/', 'https://unpkg.com/pdf-lib@1.17.1/dist/'];
 var ED_PDFLIB_SHA256 = '0f9a5cad07941f0826586c94e089d89b918c46e5c17cf2d5a3c6f666e3bc694f';
 var ED_PDFLIB = { state: '', waiting: [] };
 var ED_COPY_MAX_BYTES = 10485760;   // = EMPDOC_COPY_MAX_BYTES (pinned)
@@ -1555,8 +1564,9 @@ var ED_LOGO_MAX_BYTES = 307200;     // = EMPDOC_LOGO_MAX_BYTES (pinned) — ED4
 function edHex_(buf) {
   return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
 }
-/** pdf-lib, loaded once: fetched, its SHA-256 checked, run from the checked
- *  bytes — done(lib) or done(null). */
+/** pdf-lib, loaded once, through the ONE checked loader (edCheckedScript_: a
+ *  time limit, its SHA-256 checked, run from the checked bytes, the next source
+ *  when one fails) — done(lib) or done(null). */
 function edPdfLib_(done) {
   if (window.PDFLib && window.PDFLib.PDFDocument) { done(window.PDFLib); return; }
   ED_PDFLIB.waiting.push(done);
@@ -1567,20 +1577,8 @@ function edPdfLib_(done) {
     ED_PDFLIB.state = lib ? 'ready' : '';   // a failure is not kept: the next press tries again
     w.forEach(function (fn) { fn(lib); });
   };
-  fetch(ED_PDFLIB_URL).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
-    .then(function (buf) {
-      return crypto.subtle.digest('SHA-256', buf).then(function (d) {
-        if (edHex_(d) !== ED_PDFLIB_SHA256) throw new Error('pdf-lib did not match its checksum');
-        return buf;
-      });
-    })
-    .then(function (buf) {
-      var s = document.createElement('script');
-      s.textContent = new TextDecoder().decode(buf);
-      document.head.appendChild(s);
-      finish(window.PDFLib && window.PDFLib.PDFDocument ? window.PDFLib : null);
-    })
-    .catch(function () { finish(null); });
+  edCheckedScript_(ED_PDFLIB_SOURCES, 'pdf-lib.min.js', ED_PDFLIB_SHA256, ED_PDFJS_TIMEOUT_MS)
+    .then(function () { finish(window.PDFLib && window.PDFLib.PDFDocument ? window.PDFLib : null); }, function () { finish(null); });
 }
 // The characters pdf-lib's standard fonts can write (WinAnsi): printable
 // ASCII, Latin-1 and the Windows-1252 extras. Anything else becomes "?" — said
@@ -1868,6 +1866,31 @@ function edCopyStamp_(lib, page, label, font) {
   var at = edFillPoint_(g, 12, g.dh - 8);
   page.drawText(text, { x: at[0], y: at[1], size: size, font: font, color: lib.rgb(0.42, 0.42, 0.42), rotate: lib.degrees(g.rot) });
 }
+/** FO-26-79 — a stored picture as a WHOLE PNG: the browser decodes it and it is
+ *  written out afresh, no larger than 1600 × 800. pdf-lib's own PNG reader never
+ *  returns from one whose data is cut short (measured: the page stops for good),
+ *  even when every length and checksum in the file is right, and a server call
+ *  made by hand can store one. The browser's reader answers either way. Resolves
+ *  to a data URL, or rejects when the picture cannot be read. */
+function edWholePng_(uri) {
+  return new Promise(function (ok, no) {
+    var bad = function () { no(new Error('the picture could not be read')); };
+    var img = new Image();
+    img.onerror = bad;
+    img.onload = function () {
+      try {
+        var w = img.naturalWidth, h = img.naturalHeight;
+        if (!(w > 0) || !(h > 0)) { bad(); return; }
+        var sc = Math.min(1, 1600 / w, 800 / h);
+        var cv = document.createElement('canvas');
+        cv.width = Math.max(1, Math.round(w * sc)); cv.height = Math.max(1, Math.round(h * sc));
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        ok(cv.toDataURL('image/png'));
+      } catch (e) { bad(); }
+    };
+    img.src = uri;
+  });
+}
 /** ED3 — the filled copy's bytes: the original (or the written document set
  *  as text), every answer and drawing in place, an answers page for what did
  *  not fit and for any field with no box, the certificate appended, every page
@@ -1884,12 +1907,16 @@ function edBuildCopy_(lib, doc, srcBytes, certBytes, madeOn, rec) {
     font = f[0]; bold = f[1];
     var png = function (v) { return /^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(String(v || '')); };
     var jobs = [];
-    if (png(doc.signatureImage)) jobs.push(out.embedPng(doc.signatureImage).then(function (i) { imgs.signature = i; }));
-    if (png(doc.initialsImage)) jobs.push(out.embedPng(doc.initialsImage).then(function (i) { imgs.initials = i; }));
+    var draw = function (uri) { return edWholePng_(uri).then(function (u) { return out.embedPng(u); }); };
+    // A signature that cannot be read stops the copy — one without it would
+    // look unsigned — and says so.
+    var lost = function (what) { return function () { throw new Error('The ' + what + ' on file could not be read, so no copy was made. The certificate can still be opened and downloaded.'); }; };
+    if (png(doc.signatureImage)) jobs.push(draw(doc.signatureImage).then(function (i) { imgs.signature = i; }, lost('signature')));
+    if (png(doc.initialsImage)) jobs.push(draw(doc.initialsImage).then(function (i) { imgs.initials = i; }, lost('initials picture')));
     // ED4: a written copy's letterhead logo (a PNG or JPEG); one that will not
     // embed leaves the name and address alone.
     var logo = !doc.pdf && doc.letterhead ? String(doc.letterhead.logo || '') : '';
-    if (/^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(logo)) jobs.push(out.embedPng(logo).then(function (i) { imgs.logo = i; }, function () {}));
+    if (/^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(logo)) jobs.push(draw(logo).then(function (i) { imgs.logo = i; }, function () {}));
     else if (/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(logo)) jobs.push(out.embedJpg(logo).then(function (i) { imgs.logo = i; }, function () {}));
     return Promise.all(jobs);
   }).then(function () {
@@ -2182,7 +2209,11 @@ function edCopyMailSend_() {
 // part of what was agreed, so it is not hashed.
 /** PURE (Node-pinned) — ED4: a written body as segments: markdown with its
  *  alignment ({k:'md', md, align}), page breaks ({k:'pb'}) and signature
- *  blocks ({k:'sig', align}). An unclosed alignment ends with the body. */
+ *  blocks ({k:'sig', align}). An unclosed alignment ends with the body.
+ *  FO-26-79: a marker inside a fenced block (``` … ```) is that block's TEXT —
+ *  a policy quoting "[signature]" as an example got a signature block. A fence
+ *  is kbMd_'s: opened by a line that starts with ```, closed by one that holds
+ *  nothing else, and an opening with no closing line is no fence. */
 function edDocSegments_(md) {
   var out = [], buf = [], align = '';
   var flush = function () {
@@ -2191,8 +2222,13 @@ function edDocSegments_(md) {
     if (t.trim()) out.push({ k: 'md', md: t, align: align });
     buf = [];
   };
-  String(md || '').replace(/\r\n?/g, '\n').split('\n').forEach(function (ln) {
+  var lines = String(md || '').replace(/\r\n?/g, '\n').split('\n'), fenceTo = -1;
+  lines.forEach(function (ln, i) {
     var t = ln.trim(), m;
+    if (i > fenceTo && /^[ \t]*```/.test(ln)) {
+      for (var j = i + 2; j < lines.length; j++) if (/^[ \t]*```[ \t]*$/.test(lines[j])) { fenceTo = j; break; }
+    }
+    if (i <= fenceTo) { buf.push(ln); return; }
     if ((m = /^:::\s*(center|right|left)\s*$/i.exec(t))) { flush(); align = m[1].toLowerCase() === 'left' ? '' : m[1].toLowerCase(); return; }
     if (/^:::$/.test(t)) { flush(); align = ''; return; }
     if (/^\[page break\]$/i.test(t)) { flush(); out.push({ k: 'pb' }); return; }
@@ -2319,13 +2355,26 @@ function edIssueWritePreview_(mode) {
   if (box) box.hidden = !pv;
   edIssuePreviewRefresh_();
 }
+/** PURE (Node-pinned) — FO-28-38: the preview's note over a body that names
+ *  images by address; '' when none is. */
+function edIssueImageNoteHtml_(n) {
+  n = Number(n) || 0;
+  if (n < 1) return '';
+  return '<div class="ed-integrity-note" data-integrity="image">' + icon('warning', 12) + ' ' +
+    (n === 1 ? 'An image in this text is' : n + ' images in this text are') + ' not shown, and the document cannot be issued with ' + (n === 1 ? 'it' : 'them') +
+    ': the integrity check covers an image\u2019s address, not its picture. Remove ' + (n === 1 ? 'it' : 'them') + ', or issue the document as a PDF.</div>';
+}
 function edIssuePreviewRefresh_() {
   var box = document.getElementById('ed-is-preview');
   if (!box || box.hidden) return;
   var empSel = document.getElementById('ed-is-emp');
   var empName = empSel && empSel.selectedIndex > 0 ? empSel.options[empSel.selectedIndex].text : '';
   var body = (document.getElementById('ed-is-body') || {}).value || '';
-  box.innerHTML = body.trim() ? edDocPaperHtml_((document.getElementById('ed-is-title') || {}).value || 'Untitled', body,
+  // FO-28-38: drawn as a stored document is (F55) — an image named by a web
+  // address is not fetched — and the reason the issue will be refused is said
+  // here rather than after Issue is pressed.
+  var held = edDocRefuseImages_(body);
+  box.innerHTML = body.trim() ? edIssueImageNoteHtml_(held.refused) + edDocPaperHtml_((document.getElementById('ed-is-title') || {}).value || 'Untitled', held.md,
     { letterhead: edPickedLetterhead_(), empName: empName })
     : '<p class="ed-preview-empty">Nothing written yet — switch to Write.</p>';
 }
@@ -3291,7 +3340,8 @@ function edVerifyToast_(res) {
     if (res.pdfMatch === false) return { tone: 'error', text: 'Not signed yet — PDF MISMATCH: ' + (pdfNote || 'the PDF on file is not the one that was issued.') };
     if (res.warning || unchecked.length) {
       return { tone: 'warn', text: 'Not signed yet — ' + (res.warning ? res.warning + ' ' : '') +
-        (res.hasPdf && res.pdfMatch == null ? 'The PDF could not be checked' + (pdfNote ? ': ' + pdfNote : '.') : '') };
+        (res.hasPdf && res.pdfMatch == null ? 'The PDF could not be checked' + (pdfNote ? ': ' + pdfNote : '.') : '') +
+        (res.imageNote ? (res.warning || (res.hasPdf && res.pdfMatch == null) ? ' ' : '') + res.imageNote : '') };
     }
     return { tone: 'info', text: 'Not signed yet.' };
   }
@@ -3307,7 +3357,10 @@ function edVerifyToast_(res) {
       ' hashes match (' + word + ' ' + String(res.signedAt).substring(0, 10) + ').' };
   }
   // F-24: a check that could not be made is a WARNING ("cannot verify"), never a pass.
-  var why = res.warning || (res.hasPdf && res.pdfMatch == null ? 'The PDF could not be checked' + (pdfNote ? ': ' + pdfNote : '.') : 'legacy row — no stored hash to verify.');
+  var why = res.warning || (res.hasPdf && res.pdfMatch == null ? 'The PDF could not be checked' + (pdfNote ? ': ' + pdfNote : '.') : '');
+  // FO-28-37: an uncovered image is its own reason, and may be the only one.
+  if (!why && !(res.imageNote && unchecked.length === 1)) why = 'legacy row — no stored hash to verify.';
+  if (res.imageNote) why += (why ? ' ' : '') + res.imageNote;
   return { tone: 'warn', text: (res.completed ? 'Completed' : 'Signed') + ' — ' + why + ' Integrity NOT verified.' };
 }
 function edVerify_(docId) {

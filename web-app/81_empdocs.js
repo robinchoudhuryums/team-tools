@@ -518,9 +518,16 @@ function empDocVerdict_(d, sigRow, opts) {
   const unchecked = [];
   if (contentMatch === null) unchecked.push('no content hash is on record');
   if (checkPdf && pdfMatch === null) unchecked.push('the PDF could not be read');
+  // FO-28-37: a document issued before cycle 26 F44 may name an image by its
+  // address. The hash matches — over the address — so Verify said "content
+  // hashes match" of a picture nothing covers. The TEXT is still checked, so
+  // this is a check not made, never tampering.
+  const imageNote = empDocBodyLinkedImage_(d.bodyMd)
+    ? 'An image in this document is named by its address only, so its picture is not covered by the integrity check.' : '';
+  if (imageNote) unchecked.push('an image in it is named by its address only and its picture is not covered');
   if (!sigRow) {
     return { signed: false, contentMatch: contentMatch, pdfMatch: pdfMatch, pdfNote: pdfNote, tampered: (contentMatch === false || pdfMatch === false), warning: hashWarning,
-      verified: false, unchecked: unchecked, hasPdf: !!d.pdfKey };
+      verified: false, unchecked: unchecked, imageNote: imageNote, hasPdf: !!d.pdfKey };
   }
   const rowSig = String(sigRow[EDS.SIGNATURE] || '');
   // Cycle-9 M-8: an EMPTY signature cell marks a fields-only COMPLETION row
@@ -568,16 +575,19 @@ function empDocVerdict_(d, sigRow, opts) {
     ackVersion: String(sigRow[EDS.ACK_VERSION] || ''),
     verified: !tampered && !unchecked.length,   // F13
     unchecked: unchecked,
+    imageNote: imageNote,   // FO-28-37
     hasPdf: !!d.pdfKey,
   };
 }
 /** PURE (Node-pinned) — F14: a verdict as the reader's one word: 'altered'
  *  (something mismatched), 'ok' (everything asked for was checked and
- *  matches) or 'unverifiable' (a hash is not on record — a legacy row). */
+ *  matches) or 'unverifiable' (a hash is not on record — a legacy row). An
+ *  uncovered image alone is 'ok' here: the reader draws its own note for it
+ *  (F55), and "no signature hash on record" would be the wrong reason. */
 function empDocRecordState_(v) {
   if (!v) return 'unverifiable';
   if (v.tampered) return 'altered';
-  return v.verified ? 'ok' : 'unverifiable';
+  return v.verified || (v.imageNote && (v.unchecked || []).length === 1) ? 'ok' : 'unverifiable';
 }
 /** PURE (Node-pinned) — F14: the sentence a certificate (and the copy made
  *  with it) carries about its own record, from the verdict; `when` is the
@@ -593,7 +603,8 @@ function empDocVerdictLine_(v, when) {
     if (v.pdfMatch === false) why.push(String(v.pdfNote || 'the PDF on file is not the one that was issued').replace(/\.$/, '').replace(/^T/, 't'));
     return 'NOT VERIFIED — the HR record no longer matches what was ' + what + ': ' + why.join('; ') + '. Do not rely on this certificate.';
   }
-  if (!v.verified) return 'NOT VERIFIED — ' + (v.unchecked || []).join('; ') + ', so this record could not be checked.';
+  if (!v.verified) return 'NOT VERIFIED — ' + (v.unchecked || []).join('; ') + ', so this record could not be ' +
+    (v.imageNote && (v.unchecked || []).length === 1 ? 'checked in full.' : 'checked.');
   return 'Verified ' + when + ': the content hash' + (v.hasPdf ? ', the PDF\'s SHA-256' : '') + ' and the ' + (v.completed ? 'completion' : 'signature') +
     ' hash were recomputed from the HR record when this certificate was made, and match.';
 }

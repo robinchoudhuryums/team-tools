@@ -3068,6 +3068,9 @@ const INS_PAYOR_NEAR_MIN_LEN = 5;
 const INS_PAYOR_NEAR_LONG = 8;
 const INS_PAYOR_NEAR_MAX_WORDS = 3;
 const INS_PAYOR_NEAR_MAX_READS = 3;
+// FO-28-2: two DIFFERENT programs whose names are two letters apart. Typed as
+// they stand, neither is a misspelling of the other, whatever tables are loaded.
+const INS_PAYOR_PROGRAM_WORDS = ['medicare', 'medicaid'];
 // PT4: a code the source sheet mistyped in a column header, corrected at import
 // (and listed in the preview) — only as the operator confirmed it.
 const INS_CODE_HEADER_FIXES = {

@@ -212,6 +212,9 @@ const BD_SEND = "coachOpenDrawer_(null); coachAudFile_(" + BD_WAV + "); setTimeo
 // 28post Batch 9: Log coaching on Praise, the badge ticked.
 const B9_PRAISE = "coachOpenDrawer_(null); coachSetKind_('praise'); document.getElementById('coach-badge').checked = true;"
   + " document.getElementById('coach-badge-wrap').scrollIntoView({ block: 'center' })";
+const B4_IMAGE = "setTimeout(function () { var t = document.getElementById('ed-is-title'); if (t) t.value = 'Remote work policy'; var b = document.getElementById('ed-is-body'); if (b) b.value = 'You may work from home on Fridays.\\n\\n![Desk set-up](https://example.org/desk.png)\\n\\nAsk your manager first.'; var p = document.querySelector('[data-ed-wp=\\\"preview\\\"]'); if (p) p.click(); var w = document.getElementById('ed-is-wp'); if (w) w.scrollIntoView(); }, 800);";
+const B4_PRAISE = "(function () { var g = document.querySelector('.coach-recog'); g.previousElementSibling.remove(); g.outerHTML = coachRecognitionHtml_([{ coachId: 'p1', empId: 'E-1090', empName: 'Leo Kim', patientTRX: 'TRX-311', severity: 'praise', badge: true, status: 'open', whatHappened: 'Calmed an upset caller and set the right expectation for delivery.', noteId: 'n-1', noteDate: '2026-12-02', qaFileId: 'qa-file-1', imageKey: 'k', audioKey: 'a', audio: { days: 90, waiting: true }, createdAt: '2026-12-03 10:00:00' }], false); var e = document.querySelector('[data-coach-id=\\\"p1\\\"]') || document.querySelector('.coach-recog-body'); if (e) e.scrollIntoView({ block: 'center' }); })()";
+const B4_IMPORT = "cnAdminTab_('config'); setTimeout(function () { var p = document.getElementById('cn-dt-prev-InsurancePayors'), c = p.closest('.cn-cfg-card[data-cfg]'); if (c) cnCfgToggle_(c.getAttribute('data-cfg'), true); cnDTableRead_('InsurancePayors', new File(['Insurance,K0823\\nA,X'], 'payors.csv', { type: 'text/csv' })); setTimeout(function () { document.querySelector('[data-dt-roles]').scrollIntoView({ block: 'center' }); }, 500); }, 1200);";
 const SCENARIOS = [
   // HB1.4 — the handbook app (handbook-app/): its home (first visit, and with a
   // department chosen), a section by link, search, the phone contents and the
@@ -576,6 +579,9 @@ const SCENARIOS = [
   ['badges-summary-dark-mobile', { tool: 'timeClock', tab: 'metricsTeam' }, MOBILE, 'dark', '?teamrange=7d', B10_SUMMARY],
   ['badges-past-light-wide',   { tool: 'timeClock', tab: 'clock' }, WIDE, 'light', '', B10_PAST],
   ['badges-past-dark-mobile',  { tool: 'timeClock', tab: 'clock' }, MOBILE, 'dark', '', B10_PAST],
+  // FO-28-100: a praise card with everything the composer lets it carry.
+  ['coaching-praise-links-light-wide', { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '', B4_PRAISE],
+  ['coaching-praise-links-dark-mobile', { tool: 'develop', tab: 'coaching' }, MOBILE, 'dark', '', B4_PRAISE],
   ['coaching-praise-badge-light-wide', { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '', B9_PRAISE],
   ['coaching-praise-badge-dark-mobile', { tool: 'develop', tab: 'coaching' }, MOBILE, 'dark', '', B9_PRAISE],
   // 28post Batch D (operator 2026-12-30): the composer's recording slot chosen and sending, one from a QA review, and the player.
@@ -629,6 +635,9 @@ const SCENARIOS = [
   ['empdocs-letterhead-dark-mobile', { tool: 'develop', tab: 'myDocs' }, MOBILE, 'dark', '', "edOpenDoc_('d-signed')", { wait: 1200 }],
   ['empdocs-issue-preview-light-wide', { tool: 'develop', tab: 'docsManage' }, WIDE, 'light', '',
     "setTimeout(function () { var e = document.getElementById('ed-is-emp'); if (e) { e.value = e.options[1] ? e.options[1].value : ''; e.dispatchEvent(new Event('change')); } var t = document.getElementById('ed-is-title'); if (t) t.value = 'Remote work policy'; var b = document.getElementById('ed-is-body'); if (b) b.value = ':::center\\n**Remote work policy**\\n:::\\n\\nYou may work from home on Fridays with your manager\u2019s approval.\\n\\n[signature]'; var p = document.querySelector('[data-ed-wp=\\\"preview\\\"]'); if (p) p.click(); var w = document.getElementById('ed-is-wp'); if (w) w.scrollIntoView(); }, 800);", { wait: 1800 }],
+  // 28post follow-ons Batch 4: the Preview of a body that names an image by its web address (FO-28-38).
+  ['empdocs-issue-image-light-wide', { tool: 'develop', tab: 'docsManage' }, WIDE, 'light', '', B4_IMAGE, { wait: 1800 }],
+  ['empdocs-issue-image-dark-mobile', { tool: 'develop', tab: 'docsManage' }, MOBILE, 'dark', '', B4_IMAGE, { wait: 1800 }],
   // Cycle 28 FO-28-26 (Batch 16): the employee list answered `{error}` — Issue Docs' warning under the picker (F77).
   ['empdocs-issue-rosterfail-light-wide', { tool: 'develop', tab: 'docsManage' }, WIDE, 'light', '?fixture=rosterfail',
     "setTimeout(function () { var w = document.getElementById('ed-is-emp-warn'); if (w) w.scrollIntoView({ block: 'center' }); }, 1200)", { uncovered: ['#ed-is-emp-warn .tr-qed-warn'] }],
@@ -999,6 +1008,9 @@ const SCENARIOS = [
   // 26post L: the folded Config cards two to a row in People, Email and Data — an open card spans its row; one column at 960px.
   ['admin-config-pairs-dark-wide',  { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'dark',  '', "cnAdminTab_('config'); setTimeout(function () { cnCfgToggle_('team', false); cnCfgToggle_('spanish', true); }, 400)"],
   // 28post Batch 1 — the KPI colour editor, open.
+  // FO-28-3: a payor table's import preview — which columns are items, which are information.
+  ['admin-import-roles-light-wide', { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '', B4_IMPORT, { wait: 2400 }],
+  ['admin-import-roles-dark-mobile', { tool: 'manage', tab: 'callNotesAdmin' }, MOBILE, 'dark', '', B4_IMPORT, { wait: 2400 }],
   ['admin-config-kpi-light-wide',   { tool: 'manage', tab: 'callNotesAdmin' }, WIDE,   'light', '', "cnAdminTab_('config'); setTimeout(function () { cnCfgToggle_('team', false); cnCfgToggle_('kpi', true); document.querySelector('[data-cfg=\"kpi\"]').scrollIntoView(); }, 400)"],
   ['admin-config-drclose-light-wide',   { tool: 'manage', tab: 'callNotesAdmin' }, WIDE,   'light', '', "cnAdminTab_('config'); setTimeout(function () { cnCfgToggle_('team', false); cnCfgToggle_('drclose', true); document.querySelector('[data-cfg=\"drclose\"]').scrollIntoView({ block: 'center' }); }, 400)"],
   ['admin-config-kpi-dark-mobile',  { tool: 'manage', tab: 'callNotesAdmin' }, MOBILE, 'dark',  '', "cnAdminTab_('config'); setTimeout(function () { cnCfgToggle_('team', false); cnCfgToggle_('kpi', true); document.querySelector('[data-cfg=\"kpi\"]').scrollIntoView(); }, 400)"],
@@ -1194,10 +1206,10 @@ for (const [name, nav, vp, mode, query, post, opts] of SCENARIOS) {
   const ctxOpts = { viewport: vp, colorScheme: mode === 'dark' ? 'dark' : 'light' };
   if (opts && opts.tz) ctxOpts.timezoneId = opts.tz;
   const ctx = await browser.newContext(ctxOpts);
-  // HB4.1: the handbook's form viewer loads pdf.js from cdnjs; the harness
+  // HB4.1: the handbook's form viewer loads pdf.js from a CDN; the harness
   // serves the same pinned build from node_modules (no network in CI or here).
   // Cycle 26 F56: both apps FETCH it now (checksum first), so the answer
-  // carries the CORS header a fetch needs; jsDelivr is the second source.
+  // carries the CORS header a fetch needs (jsDelivr is asked first, FO-26-71).
   const servePdfJs = (route) => {
     const file = path.join(HERE, 'node_modules/pdfjs-dist/build', path.basename(new URL(route.request().url()).pathname));
     if (!fs.existsSync(file)) return route.fulfill({ status: 404, body: '', headers: { 'access-control-allow-origin': '*' } });

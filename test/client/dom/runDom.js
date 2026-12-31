@@ -7459,9 +7459,22 @@ const ed3Doc_ = (fx, over) => Object.assign({ docId: 'dp', title: 'PIP', status:
   responses: { name: 'Sam Ortiz', when: '2026-11-20', long: 'word '.repeat(80) + 'END', turned: 'Upright answer', else: 'No box here' },
   signatureImage: ED3_PNG }, over || {});
 /** Boot with the page's pdf.js stood in (the preview), the real pdf-lib in the page, and a WebCrypto. */
+/** The browser's own picture reader and canvas, over node's canvas (jsdom loads
+ *  no images): a picture that cannot be read answers onerror, as a browser does. */
+const ed3Pictures_ = (w) => {
+  const nc = require('canvas'), ctx0 = w.HTMLCanvasElement.prototype.getContext, url0 = w.HTMLCanvasElement.prototype.toDataURL;
+  w.Image = function () { const me = this; Object.defineProperty(me, 'src', { set(v) {
+    nc.loadImage(Buffer.from(String(v).split(',')[1], 'base64')).then((im) => { me._im = im; me.naturalWidth = im.width; me.naturalHeight = im.height; me.onload(); }, () => me.onerror()); } }); };
+  w.HTMLCanvasElement.prototype.getContext = function () {
+    const el = this, c = ctx0 ? ctx0.apply(this, arguments) : null;
+    return Object.assign(Object.create(c || {}), { drawImage: (im, x, y, dw, dh) => { if (!im._im) return; const k = nc.createCanvas(el.width, el.height); k.getContext('2d').drawImage(im._im, x, y, dw, dh); el._png = k.toDataURL(); } });
+  };
+  w.HTMLCanvasElement.prototype.toDataURL = function () { return this._png || (url0 ? url0.apply(this, arguments) : 'data:,'); };
+};
 const ed3Boot_ = (fx, doc) => {
   const h = boot();
   hFakePdf_(h, 2);
+  ed3Pictures_(h.window); h.read('Image = window.Image');
   if (!(h.window.crypto && h.window.crypto.subtle)) Object.defineProperty(h.window, 'crypto', { value: require('crypto').webcrypto, configurable: true });
   h.read(ed3Src);
   const asked = [];
@@ -7565,11 +7578,11 @@ test('ED3 DOM: no copy is made from a PDF that is not the one issued, nor withou
   await hSettle_();
   r.$('[data-ed-copy="print"]').click();
   await ed3Until_(r, () => /PDF tools could not load in this browser/.test(r.$('#ed-copy-pages').textContent));
-  assert.deepStrictEqual(fetched, ['https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js']);
+  assert.deepStrictEqual(fetched, ['https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js', 'https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js'], 'FO-26-71: a second source is tried');
   answer = () => Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve(new TextEncoder().encode('window.PDFLib = { PDFDocument: {} };').buffer) });
   r.$('[data-ed-copy-act="close"]').click();
   r.$('[data-ed-copy="print"]').click();
-  await ed3Until_(r, () => fetched.length === 2 && /PDF tools could not load/.test(r.$('#ed-copy-pages').textContent));
+  await ed3Until_(r, () => fetched.length === 4 && /PDF tools could not load/.test(r.$('#ed-copy-pages').textContent));
   assert.ok(![...r.document.querySelectorAll('script')].some((s) => /window\.PDFLib = /.test(s.textContent)), 'a file that fails its checksum is never put on the page');
   assert.strictEqual(r.read('ED_PDFLIB.state'), '', 'and is not kept');
 });
@@ -11920,7 +11933,7 @@ const c26Net_ = (w, read, serve) => {
 };
 const c26Sha_ = (text) => require('crypto').createHash('sha256').update(Buffer.from(text, 'utf8')).digest('hex');
 const C26_LIB_JS = 'window.pdfjsLib = window.__c26Lib;', C26_WORKER_JS = 'window.pdfjsWorker = window.__c26Worker;';
-const C26_CDNJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/', C26_JSD = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/';
+const C26_CDNJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/', C26_JSD = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/', C26_UNPKG = 'https://unpkg.com/pdfjs-dist@3.11.174/build/';
 
 test('F14 + F44 DOM (cycle 26): the reader notes a signature record that no longer verifies, shows no Submit on a review-only document, and makes NO copy from an altered record — nothing is even asked for (driven)', async () => {
   const h = boot();
@@ -12004,12 +12017,12 @@ test('F14 DOM (cycle 26): a certificate whose record did not verify says so abov
 });
 
 test('F56 DOM (cycle 26): pdf.js is run only from bytes that match its checksum — a source serving something else is passed over and its code never runs; a failed load is not kept, and the reader offers Try again and the original (driven)', async () => {
-  // 1. The loader: cdnjs serves the WRONG bytes for the library, jsDelivr the right ones.
+  // 1. The loader: the first source serves the WRONG bytes for the library, the second the right ones.
   const h = boot();
   h.window.__c26Lib = { GlobalWorkerOptions: {} }; h.window.__c26Worker = {};
   const files = h.read('ED_PDFJS_FILES');
   files[0][1] = c26Sha_(C26_LIB_JS); files[1][1] = c26Sha_(C26_WORKER_JS);
-  const asked = c26Net_(h.window, h.read, (u) => (u === C26_CDNJS + 'pdf.min.js' ? 'window.__c26Evil = 1;' : (/pdf\.min\.js$/.test(u) ? C26_LIB_JS : C26_WORKER_JS)));
+  const asked = c26Net_(h.window, h.read, (u) => (u === C26_JSD + 'pdf.min.js' ? 'window.__c26Evil = 1;' : (/pdf\.min\.js$/.test(u) ? C26_LIB_JS : C26_WORKER_JS)));
   // This harness's page does not run a script added to it (the handbook app's
   // does — its drive of the same loader runs the injected code for real), so a
   // script element given text is run here the way a browser runs it (g116).
@@ -12019,11 +12032,11 @@ test('F56 DOM (cycle 26): pdf.js is run only from bytes that match its checksum 
   h.read('edPdfJs_')((lib) => { got = lib; });
   await ed3Until_(h, () => got !== 'pending');
   assert.strictEqual(got, h.window.__c26Lib, 'the library that ran is the one whose bytes matched');
-  assert.deepStrictEqual(asked, [C26_CDNJS + 'pdf.min.js', C26_JSD + 'pdf.min.js', C26_CDNJS + 'pdf.worker.min.js'], 'a mismatch moves on to the next source; a match stops there');
+  assert.deepStrictEqual(asked, [C26_JSD + 'pdf.min.js', C26_UNPKG + 'pdf.min.js', C26_JSD + 'pdf.worker.min.js'], 'a mismatch moves on to the next source; a match stops there');
   assert.strictEqual(h.window.__c26Evil, undefined, 'THE RULE: bytes that fail the checksum never run');
   assert.ok(![...h.document.querySelectorAll('script')].some((s) => /__c26Evil/.test(s.textContent) || /pdf\.js/.test(s.src || '')), 'nothing unchecked is put on the page, and no script tag points at a CDN');
   assert.strictEqual(h.read('ED_PDFJS.state'), 'ready');
-  assert.strictEqual(got.GlobalWorkerOptions.workerSrc, C26_CDNJS + 'pdf.worker.min.js');
+  assert.strictEqual(got.GlobalWorkerOptions.workerSrc, C26_JSD + 'pdf.worker.min.js');
   // 2. Every source fails: said, not kept, and the reader offers a way on.
   const r = boot();
   const net = c26Net_(r.window, r.read, () => null);
@@ -12033,7 +12046,7 @@ test('F56 DOM (cycle 26): pdf.js is run only from bytes that match its checksum 
   r.read('edOpenDoc_')('dp');
   await ed3Until_(r, () => /could not be loaded just now/.test(r.$('#ed-pdf-pages').textContent));
   assert.ok(/The PDF viewer could not be loaded just now\. It cannot be completed until it shows here\./.test(r.$('#ed-pdf-pages').textContent), r.$('#ed-pdf-pages').textContent);
-  assert.deepStrictEqual(net, [C26_CDNJS + 'pdf.min.js', C26_JSD + 'pdf.min.js'], 'both sources were tried');
+  assert.deepStrictEqual(net, [C26_JSD + 'pdf.min.js', C26_UNPKG + 'pdf.min.js', C26_CDNJS + 'pdf.min.js'], 'every source was tried');
   assert.strictEqual(r.read('ED_PDFJS.state'), '', 'THE REGRESSION: the failure was kept for the whole session, so nothing could be signed until the app was reloaded');
   assert.ok(r.$('#ed-sign-btn').disabled && r.$('[data-ed-pdf-retry]') && r.$('[data-ed-pdf-dl]'), 'Sign is held; Try again and the original are offered');
   // The viewer becomes available (here: already on the page) — Try again draws it and gives Sign back.
@@ -14396,13 +14409,13 @@ test('HB4.1 DOM: Open draws every page of the PDF in the viewer, each a named im
 
 test('HB4.1 DOM: when pdf.js cannot load, or the form cannot be read, the viewer says so and points at Download; a viewer closed before its answer paints nothing (driven)', async () => {
   const h = await hbBoot_({ answers: { hbListForms: HB41_FORMS(), hbGetForm: { success: true, dataUri: 'data:application/pdf;base64,' + HB41_PDF_B64 } } });
-  // Cycle 26 F56: pdf.js is FETCHED (checksum first) only now, from cdnjs and
-  // then jsDelivr at its pinned version; when neither answers the viewer says
+  // Cycle 26 F56: pdf.js is FETCHED (checksum first) only now, from each source
+  // in turn at its pinned version; when none answers the viewer says
   // so, and the failure is not kept — opening the form again tries again.
   const asked = c26Net_(h.w, (code) => h.w.eval(code), () => null);
   h.w.hbOpenForm_('form-eaa'); await h.settleAll();
   for (let i = 0; i < 20 && !/could not be loaded just now/.test(h.d.getElementById('hb-fv-body').textContent); i++) await new Promise((res) => setTimeout(res, 10));
-  assert.deepStrictEqual(asked, [C26_CDNJS + 'pdf.min.js', C26_JSD + 'pdf.min.js'], 'pdf.js is asked for only now, from both sources in turn, at its pinned version');
+  assert.deepStrictEqual(asked, [C26_JSD + 'pdf.min.js', C26_UNPKG + 'pdf.min.js', C26_CDNJS + 'pdf.min.js'], 'pdf.js is asked for only now, from every source in turn, at its pinned version');
   assert.ok(/The viewer could not be loaded just now\. Close and open the form to try again, or use Download/.test(h.d.getElementById('hb-fv-body').textContent), h.d.getElementById('hb-fv-body').textContent);
   assert.ok(![...h.d.querySelectorAll('script[src]')].some((sc) => /pdf/.test(sc.src)), 'no script tag points at a CDN');
   assert.strictEqual(h.w.eval('HB_PDFJS.state'), '', 'the failure is not kept');
@@ -14414,14 +14427,14 @@ test('HB4.1 DOM: when pdf.js cannot load, or the form cannot be read, the viewer
   const hbFiles = h.w.eval('HB_PDFJS_FILES');
   hbFiles[0][1] = c26Sha_(C26_LIB_JS); hbFiles[1][1] = c26Sha_(C26_WORKER_JS);
   asked.length = 0;
-  h.w.fetch = (u) => { asked.push(String(u)); const text = String(u) === C26_CDNJS + 'pdf.min.js' ? 'window.__c26Evil = 1;' : (/pdf\.min\.js$/.test(u) ? C26_LIB_JS : C26_WORKER_JS);
+  h.w.fetch = (u) => { asked.push(String(u)); const text = String(u) === C26_JSD + 'pdf.min.js' ? 'window.__c26Evil = 1;' : (/pdf\.min\.js$/.test(u) ? C26_LIB_JS : C26_WORKER_JS);
     return Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve(new TextEncoder().encode(text).buffer) }); };
   h.w.eval('fetch = window.fetch');
   h.w.closeOverlay(h.d.getElementById('hb-form-ov'));
   h.w.hbOpenForm_('form-eaa'); await h.settleAll();
   for (let i = 0; i < 40 && !h.d.querySelector('#hb-form-ov canvas'); i++) await new Promise((res) => setTimeout(res, 10));
   assert.ok(h.d.querySelector('#hb-form-ov canvas'), 'the second open tried again, and the form is drawn');
-  assert.deepStrictEqual(asked, [C26_CDNJS + 'pdf.min.js', C26_JSD + 'pdf.min.js', C26_CDNJS + 'pdf.worker.min.js'], 'a source whose bytes fail the checksum is passed over');
+  assert.deepStrictEqual(asked, [C26_JSD + 'pdf.min.js', C26_UNPKG + 'pdf.min.js', C26_JSD + 'pdf.worker.min.js'], 'a source whose bytes fail the checksum is passed over');
   assert.strictEqual(h.w.__c26Evil, undefined, 'and its code never ran');
   const r = await hbBoot_({ answers: { hbListForms: HB41_FORMS(), hbGetForm: { error: 'That form is not in the library — it may have been removed at the last import.' } } });
   hb41PdfJs_(r.w);
@@ -22641,4 +22654,64 @@ test('FO-28-41 + FO-26-74 DOM: a rep\'s Team Stats says when transfers could not
   assert.ok(!h.$('[data-range-large]') && /slow each time it opens/.test(draw(null, { rangeTooLarge: true })));
   assert.strictEqual(h.read('mRangeTooLargeHtml_')({}), '');
   assert.ok(/isRange\) \{\s*html \+= mRangeTooLargeHtml_\(data\)/.test(String(h.read('mRenderMyStats_'))), 'My Stats, on a range');
+});
+
+/** A PNG that looks whole — every length and checksum right — whose picture data is cut short: pdf-lib never returns from it. */
+const b4CutPng_ = () => {
+  const zlib = require('zlib'), g = require('canvas').createCanvas(60, 20).toBuffer('image/png'), parts = [];
+  for (let p = 8; p < g.length;) { const n = g.readUInt32BE(p); parts.push([g.slice(p + 4, p + 8).toString(), g.slice(p + 8, p + 8 + n)]); p += 12 + n; }
+  const crc = (buf) => { let c = -1; for (const b of buf) { c ^= b; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xEDB88320 & -(c & 1)); } return (~c) >>> 0; };
+  const chunk = (t, d) => { const b = Buffer.alloc(12 + d.length); b.writeUInt32BE(d.length, 0); b.write(t, 4); d.copy(b, 8); b.writeUInt32BE(crc(b.slice(4, 8 + d.length)), 8 + d.length); return b; };
+  const idat = Buffer.concat(parts.filter((x) => x[0] === 'IDAT').map((x) => x[1]));
+  assert.ok(zlib.inflateSync(idat).length > 0);
+  return 'data:image/png;base64,' + Buffer.concat([g.slice(0, 8), chunk('IHDR', parts[0][1]), chunk('IDAT', idat.slice(0, idat.length >> 1)), chunk('IEND', Buffer.alloc(0))]).toString('base64');
+};
+
+test('FO-26-79 DOM: a stored picture is re-drawn by the browser before pdf-lib sees it — a logo that is broken inside is left out and the copy is made; a signature that cannot be read stops the copy, by name (driven over the real pdf-lib)', async () => {
+  const fx = await ed3Fixtures_(), cut = b4CutPng_();
+  // pdf-lib is handed only what the browser wrote: feeding it `cut` itself would hang this run, so what reaches it is watched.
+  const open = async (over) => {
+    const { h } = ed3Boot_(fx, ed3Doc_(fx, Object.assign({ pdf: null, status: 'signed', bodyMd: 'Terms.', fields: [] }, over)));
+    const seen = []; h.window.__seen = seen;
+    h.read("(function () { var P = window.PDFLib.PDFDocument.prototype, e = P.embedPng; P.embedPng = function (u) { window.__seen.push(String(u)); return String(u) === window.__cut ? Promise.reject(new Error('would hang')) : e.call(this, u); }; })()");
+    h.window.__cut = cut;
+    h.read('edOpenDoc_')('dp'); await hSettle_();
+    h.$('[data-ed-copy="print"]').click();
+    await ed3Until_(h, () => h.read('ED_STATE.copy') || /No copy|no copy|could not/.test(h.$('#ed-copy-pages').textContent));
+    return { h, seen };
+  };
+  let r = await open({ letterhead: { id: 'x', name: 'Infimed Solutions', address: '', footer: '', logo: cut } });
+  assert.ok(r.h.read('ED_STATE.copy') && r.seen.indexOf(cut) < 0, 'THE REGRESSION: the page stopped for good');
+  assert.ok(/Infimed Solutions/.test((await ed3Read_(Buffer.from(r.h.read('ED_STATE.copy.bytes'))))[0].text), 'the letterhead\'s name still stands');
+  r = await open({ signatureImage: 'data:image/png;base64,iVBORw0KGgoAAAA=' });
+  assert.ok(!r.h.read('ED_STATE.copy') && /The signature on file could not be read, so no copy was made\./.test(r.h.$('#ed-copy-pages').textContent), r.h.$('#ed-copy-pages').textContent);
+});
+
+test('FO-28-38 DOM: the issue form\'s Preview never asks for an image by its web address, and says the document cannot be issued with it (driven)', async () => {
+  const h = boot();
+  h.window.document.body.insertAdjacentHTML('beforeend', '<textarea id="ed-is-body">Hello ![x](https://ex.org/track.png) there</textarea><input id="ed-is-title" value="T"><div id="ed-is-preview"></div>');
+  h.read('edIssuePreviewRefresh_')();
+  const box = h.$('#ed-is-preview');
+  assert.ok(!box.querySelector('img') && !/ex\.org/.test(box.innerHTML), 'THE REGRESSION: the manager\'s own browser fetched it');
+  assert.ok(/\[Image not shown\]/.test(box.textContent) && /cannot be issued with it/.test(box.querySelector('.ed-integrity-note').textContent));
+  h.$('#ed-is-body').value = 'Plain'; h.read('edIssuePreviewRefresh_')();
+  assert.ok(!box.querySelector('.ed-integrity-note') && /Plain/.test(box.textContent));
+});
+
+test('FO-26-71 DOM: the card reader takes each file from the first source whose bytes match its checksum, and when none does, says "failed a safety check" over "could not be downloaded" (driven)', async () => {
+  const h = boot(), good = Buffer.from('good');
+  h.window.crypto || Object.defineProperty(h.window, 'crypto', { value: require('crypto').webcrypto });
+  if (!h.window.crypto.subtle) Object.defineProperty(h.window.crypto, 'subtle', { value: require('crypto').webcrypto.subtle });
+  h.read("INTAKE_OCR_FILES.det = { path: 'x/det', sha256: '" + require('crypto').createHash('sha256').update(good).digest('hex') + "' }");
+  const run = async (a, b) => {
+    const asked = [];
+    h.window.fetch = (u) => { asked.push(String(u)); const r = /jsdelivr/.test(u) ? a : b, buf = r === 'good' ? good : Buffer.from('evil');
+      return r === null ? Promise.reject(new Error('blocked')) : Promise.resolve({ ok: r !== 404, status: r, arrayBuffer: () => Promise.resolve(new Uint8Array(buf).buffer) }); };
+    let out; await h.read('intakeOcrFetch_')('det').then((x) => { out = 'ok ' + Buffer.from(x).toString(); }, (e) => { out = e.kind + ' ' + e.file; });
+    return [out, asked.length, asked[asked.length - 1]];
+  };
+  const J = 'https://cdn.jsdelivr.net/npm/x/det', U = 'https://unpkg.com/x/det';
+  assert.deepStrictEqual(await run('good', null), ['ok good', 1, J], 'the first source answers: the second is not asked');
+  for (const bad of [null, 404, 'evil']) assert.deepStrictEqual(await run(bad, 'good'), ['ok good', 2, U], 'THE REGRESSION: one source, so a blocked one ended the read (' + bad + ')');
+  assert.deepStrictEqual([await run(null, null), await run('evil', null), await run(null, 'evil')].map((x) => x[0]), ['download det', 'checksum det', 'checksum det']);
 });

@@ -9356,7 +9356,7 @@ function cnRenderOopSubform_() {
     <div class="cn-compose-section sf-oop">
       <div class="cn-compose-section-title">OOP Order Breakdown</div>
       ${cnOopTutorialHtml_()}
-      <div class="cn-oopo-manual-note">Entered by hand — the email says the price is not from the pricing sheet.</div>
+      <div class="cn-oopo-manual-note">Entered by hand — the email says the price is not from the pricing sheet and the delivery area was not checked.</div>
       <div class="field-row">
         <div class="field"><label for="cnO-base">Base Cost ($)</label>
           <input type="number" id="cnO-base" step="0.01" value="${esc(od.baseCost || '')}" placeholder="0.00" oninput="cnRecalcOop_()">
@@ -15965,6 +15965,17 @@ function cnDTableRead_(key, file) {
   reader.readAsDataURL(file);
 }
 
+/** PURE (Node-pinned) — FO-28-3: how a payor table's columns will be shown,
+ *  every one by name: the item columns, whose cells are answers, and the rest.
+ *  An item column missing from the first list has a header the reader could not
+ *  read — which is what this is here to show. '' for any other table. */
+function cnDTableRolesHtml_(roles) {
+  if (!roles) return '';
+  var list = function (a) { return (a || []).map(function (h) { return '<code>' + esc(h) + '</code>'; }).join(' '); };
+  var code = roles.code || [], info = roles.info || [];
+  return '<div class="cn-dt-note" data-dt-roles="code"><strong>' + esc(String(code.length)) + ' item column' + (code.length === 1 ? '' : 's') + '</strong>, each cell shown as an answer: ' + (list(code) || 'none — no header reads as an item code') + '</div>' +
+    (info.length ? '<div class="cn-dt-note" data-dt-roles="info"><strong>' + esc(String(info.length)) + ' information column' + (info.length === 1 ? '' : 's') + '</strong>, shown as written with no colour: ' + list(info) + '. An item listed here has a header that does not read as its code.</div>' : '');
+}
 function cnDTablePreviewHtml_(key, fileName, r) {
   var warn = (r.warnings || []).length
     ? '<div class="cn-dt-warn" role="alert">' + (r.warnings || []).map(function (w) { return esc(w); }).join('<br>') + '</div>' : '';
@@ -15997,6 +16008,7 @@ function cnDTablePreviewHtml_(key, fileName, r) {
     '<div class="cn-dt-prevhead">' + esc(fileName) + ' — <strong>' + esc(String(r.rows)) + '</strong> row(s) × ' +
       esc(String(r.cols)) + ' column(s)</div>' +
     '<div class="cn-dt-note">Columns: ' + heads + ((r.headers || []).length > 8 ? ' +' + ((r.headers || []).length - 8) + ' more' : '') + '</div>' +
+    cnDTableRolesHtml_(r.roles) +
     conv + warn + dupes + blanks +
     '<div class="cn-dt-note">Replaces the <strong>' + esc(String(r.replacingRows)) + '</strong> row(s) in <code>' + esc(r.tab) + '</code> today.</div>' +
     '<button type="button" class="btn-modal-ok" style="margin:10px 0 0" data-dt-import="' + esc(key) + '">Replace ' + esc(r.tab) + '</button>' +

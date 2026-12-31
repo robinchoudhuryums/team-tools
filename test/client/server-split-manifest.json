@@ -7384,6 +7384,29 @@
     "removeExpiredQaAudio"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-31",
+   "why": "28post follow-ons Batch 4: the column-role helper and the by-hand order's note",
+   "added": [
+    "INS_PAYOR_PROGRAM_WORDS",
+    "OOP_MANUAL_NOTE",
+    "insPayorColRole_"
+   ],
+   "removed": [],
+   "changed": [
+    "buildCallNoteEmailText_",
+    "empDocRecordState_",
+    "empDocTemplateValidate_",
+    "empDocVerdictLine_",
+    "empDocVerdict_",
+    "insPayorNearWords_",
+    "insPayorRowObj_",
+    "kbDataTableSummary_",
+    "oopExceptStatesClause_",
+    "renderOopDetailsHtml_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -9083,6 +9106,11 @@
    "kind": "const",
    "sha": "72e7db785e9d3ad4"
   },
+  "INS_PAYOR_PROGRAM_WORDS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "c4f33ae57fd9ce9b"
+  },
   "INS_PAYOR_STALE_DAYS": {
    "file": "00_config.js",
    "kind": "const",
@@ -10277,6 +10305,11 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "c0e8a7cb790a0808"
+  },
+  "OOP_MANUAL_NOTE": {
+   "file": "30_callnotes.js",
+   "kind": "const",
+   "sha": "befe4038e17bcce7"
   },
   "OOP_MAP_NEARBY_MILES": {
    "file": "70_kb.js",
@@ -12506,7 +12539,7 @@
   "buildCallNoteEmailText_": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "40e1b9390dc8d921"
+   "sha": "1221f4911fcaa1b5"
   },
   "buildCustomerEmailHtml_": {
    "file": "30_callnotes.js",
@@ -14486,7 +14519,7 @@
   "empDocRecordState_": {
    "file": "81_empdocs.js",
    "kind": "function",
-   "sha": "cff02d7ad99b2a2f"
+   "sha": "755410996c4edec4"
   },
   "empDocRowToObj_": {
    "file": "20_timeclock.js",
@@ -14511,7 +14544,7 @@
   "empDocTemplateValidate_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "d7a8bb61ef758338"
+   "sha": "5ffba47d3b77a867"
   },
   "empDocValidateFields_": {
    "file": "20_timeclock.js",
@@ -14531,12 +14564,12 @@
   "empDocVerdictLine_": {
    "file": "81_empdocs.js",
    "kind": "function",
-   "sha": "034181c1870088ca"
+   "sha": "194e975c44372a07"
   },
   "empDocVerdict_": {
    "file": "81_empdocs.js",
    "kind": "function",
-   "sha": "6d24af77d5cf3d18"
+   "sha": "7920d7b2e0551d62"
   },
   "empDocsOverdueAll_": {
    "file": "20_timeclock.js",
@@ -16138,6 +16171,11 @@
    "kind": "function",
    "sha": "a79c75746f310d2b"
   },
+  "insPayorColRole_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "23a29f7f0b7433e0"
+  },
   "insPayorCrossDiff_": {
    "file": "70_kb.js",
    "kind": "function",
@@ -16176,7 +16214,7 @@
   "insPayorNearWords_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "4140e4f33794fa18"
+   "sha": "50ca5817ef5a42b0"
   },
   "insPayorNoteTidy_": {
    "file": "70_kb.js",
@@ -16196,7 +16234,7 @@
   "insPayorRowObj_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "87409cf075dee29d"
+   "sha": "5ce2377ade09afc6"
   },
   "insPayorScore_": {
    "file": "70_kb.js",
@@ -16756,7 +16794,7 @@
   "kbDataTableSummary_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "1cd92393dfe59ace"
+   "sha": "4ed34ffbff6637ad"
   },
   "kbDeleteComment": {
    "file": "70_kb.js",
@@ -18071,7 +18109,7 @@
   "oopExceptStatesClause_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "6ab8e8e966522acb"
+   "sha": "2b579258c484dd3b"
   },
   "oopHeaderRole_": {
    "file": "70_kb.js",
@@ -19551,7 +19589,7 @@
   "renderOopDetailsHtml_": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "771569c4937a3053"
+   "sha": "3fb42346fd531e5e"
   },
   "renderOopSheetOrderHtml_": {
    "file": "30_callnotes.js",
