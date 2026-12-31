@@ -1200,7 +1200,7 @@ function getCoachingAudioChunk(coachId, chunkIndex) {
  *  coaching item (one missing from a partial read would look like an abandoned
  *  upload) and `partRows` the whole ledger. An item's recording goes by
  *  coachAudioEnd_; an upload no item names goes once its newest piece is
- *  `abandonDays` old. Returns { expire: [id], abandoned: [id], unreadable },
+ *  `abandonDays` old. Returns { expire: [id], abandoned: [id], lost: [id], unreadable },
  *  oldest first. */
 function coachAudioCleanupPlan_(items, partRows, nowMs, keepDays, abandonDays) {
   const newest = {};
@@ -1220,8 +1220,9 @@ function coachAudioCleanupPlan_(items, partRows, nowMs, keepDays, abandonDays) {
   });
   expire.sort(function (a, b) { return a.endMs - b.endMs; });
   const cut = nowMs - (Number(abandonDays) || 0) * 86400000;
-  return { expire: expire.map(function (e) { return e.id; }), unreadable: unreadable,
-    abandoned: Object.keys(newest).filter(function (id) { return !named[id] && newest[id] > 0 && newest[id] < cut; })
+  const lost = audioLostIds_(partRows, named);   // FO-28-99: on an item once, and on none now
+  return { expire: expire.map(function (e) { return e.id; }), unreadable: unreadable, lost: lost,
+    abandoned: Object.keys(newest).filter(function (id) { return !named[id] && lost.indexOf(id) < 0 && newest[id] > 0 && newest[id] < cut; })
       .sort(function (a, b) { return newest[a] - newest[b]; }) };
 }
 /** The nightly clean-up of coaching recordings (rides the nightly purges, after
@@ -1230,7 +1231,8 @@ function coachAudioCleanupPlan_(items, partRows, nowMs, keepDays, abandonDays) {
  *  AudioRemovedMs stamp. Top-level trigger target, so gated (INV-44). A
  *  Coaching tab that is missing while recordings are stored is a store that
  *  could not be read, not a store with no items: it removes nothing and says
- *  so. Counts-only audit row on every run with an HR store — its heartbeat. */
+ *  so; and a recording an item once named is kept when none does (FO-28-99 —
+ *  opening Coaching makes a new empty tab in place of a renamed one). Counts-only audit row on every run with an HR store — its heartbeat. */
 function removeExpiredCoachingAudio() {
   assertManagerCaller_('removeExpiredCoachingAudio');
   return runAutomationJob_('CoachingAudioCleanup', function () {
@@ -1241,17 +1243,21 @@ function removeExpiredCoachingAudio() {
     const started = Date.now();
     const keepDays = coachAudioKeepDays_();
     const ss = getHrDocsSS_();
-    const partSheet = ss.getSheetByName(COACH_AUDIO_TAB);   // read-only — never provisions
-    let unreadable = 0;
+    const partSheet = ss.getSheetByName(COACH_AUDIO_TAB) ? getOrCreateCoachAudioSheet_() : null;   // never provisions; heals the header of one that is there
+    let unreadable = 0, lost = 0;
     let r = { done: 0, abandoned: 0, messages: 0, failed: 0, left: 0, elsewhere: 0, elsewhereWhy: '' };
     if (partSheet && partSheet.getLastRow() >= 2) {
-      if (!ss.getSheetByName(COACH_TAB)) throw new Error('the ' + COACH_TAB + ' tab is missing from the Employee Docs store, so no coaching recording was removed');
+      if (!ss.getSheetByName(COACH_TAB)) throw new Error('the ' + COACH_TAB + ' tab is missing from the Employee Docs store, so no coaching recording was removed. If it was renamed, put its name back');
       const sheet = getOrCreateEmpDocSheet_(COACH_TAB, COACH_HEADERS);   // self-heals the header of a tab made before the audio columns
       const last = sheet.getLastRow(), ssTz = ss.getSpreadsheetTimeZone();
       const items = last >= 2 ? sheet.getRange(2, 1, last - 1, COACH_HEADERS.length).getValues().map(function (row) { return coachRowToObj_(row, ssTz); }) : [];
       const partRows = partSheet.getRange(2, 1, partSheet.getLastRow() - 1, QA_UPLOAD_PARTS_HEADERS.length).getValues();
       const plan = coachAudioCleanupPlan_(items, partRows, started, keepDays, QA_UPLOAD_ABANDON_DAYS);
       unreadable = plan.unreadable;
+      lost = plan.lost.length;
+      const named = {};
+      items.forEach(function (it) { if (it.audioKey) named[it.audioKey] = true; });
+      audioMarkListed_(partSheet, partRows, named);
       r = audioCleanupRun_({ partSheet: partSheet, partRows: partRows, label: COACH_AUDIO_LABEL,
         work: plan.expire.map(function (id) { return { fid: id, kind: 'expired' }; }).concat(plan.abandoned.map(function (id) { return { fid: id, kind: 'abandoned' }; })),
         maxMsgs: COACH_AUDIO_CLEAN_MAX_MSGS, maxMs: COACH_AUDIO_CLEAN_MAX_MS, started: started,
@@ -1261,10 +1267,11 @@ function removeExpiredCoachingAudio() {
           if (w.kind !== 'abandoned') coachAudioStampRemoved_(sheet, w.fid, Date.now());
         } });
     }
+    r.lost = lost;
     writeAuditLog_(_SYSTEM_AUDIT_EMP_, 'CoachingAudioCleanup', '', '', false, 0,
       'keepDays=' + keepDays + '; recordings=' + r.done + '; abandonedUploads=' + r.abandoned + '; messages=' + r.messages + '; failed=' + r.failed + '; left=' + r.left +
-      (unreadable ? '; noDate=' + unreadable : '') + (r.elsewhere ? '; otherMailbox=' + r.elsewhere : ''));
-    return { outcome: audioCleanupOutcome_(r, 'coaching') };
+      (unreadable ? '; noDate=' + unreadable : '') + (r.elsewhere ? '; otherMailbox=' + r.elsewhere : '') + (lost ? '; notListed=' + lost : ''));
+    return { outcome: audioCleanupOutcome_(r, 'coaching', COACH_TAB, COACH_AUDIO_TAB) };
   });
 }
 /** Caller holds the lock: the item that names this recording says it is gone.

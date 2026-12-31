@@ -2839,7 +2839,7 @@ function audioPartPut_(emp, m, partIndex, b64, sheet, store) {
       if (held.have[idx]) twice = true;
       else {
         appendRowsTextSafe_(sheet, [[m.fileId, idx, range.chunks, msgId, range.end - range.start, mime, Date.now(), m.name, m.size,
-          String(emp.email || '').trim().toLowerCase(), qaMailboxOwner_()]], QA_UPLOAD_PARTS_TEXT_IDX);   // QA-R2: whose mailbox holds it
+          String(emp.email || '').trim().toLowerCase(), qaMailboxOwner_(), '']], QA_UPLOAD_PARTS_TEXT_IDX);   // QA-R2: whose mailbox holds it
       }
     } finally { lock.releaseLock(); }
     if (twice) { qaUploadDeleteMsg_(msgId); return { success: true, already: true }; }
@@ -3612,9 +3612,10 @@ function qaAudioCleanupPlan_(recRows, partRows, nowMs, keep, abandonDays) {
   });
   expire.sort(function (a, b) { return a.fromMs - b.fromMs; });
   const cut = nowMs - (Number(abandonDays) || 0) * 86400000;
-  const abandoned = Object.keys(newest).filter(function (id) { return (!indexed[id] || unfinished[id]) && newest[id] > 0 && newest[id] < cut; })
+  const lost = audioLostIds_(partRows, indexed);   // FO-28-99: listed once, and on the list no longer
+  const abandoned = Object.keys(newest).filter(function (id) { return lost.indexOf(id) < 0 && (!indexed[id] || unfinished[id]) && newest[id] > 0 && newest[id] < cut; })
     .sort(function (a, b) { return newest[a] - newest[b]; });
-  return { expire: expire.map(function (e) { return e.deleted ? { fileId: e.fileId, reviewed: false, deleted: true } : { fileId: e.fileId, reviewed: e.reviewed }; }), abandoned: abandoned, unreadable: unreadable };
+  return { expire: expire.map(function (e) { return e.deleted ? { fileId: e.fileId, reviewed: false, deleted: true } : { fileId: e.fileId, reviewed: e.reviewed }; }), abandoned: abandoned, lost: lost, unreadable: unreadable };
 }
 /** Forget one upload's stored pieces in the sheet, once its messages are gone.
  *  Caller holds the lock. The piece rows are found again by id (rows move) and
@@ -3654,6 +3655,43 @@ function audioPartRowsForget_(partSheet, fid) {
   for (let i = 0; i < col.length; i++) if (String(col[i][0] || '').trim() === fid) gone.push(i + 2);
   if (gone.length && gone.length >= partSheet.getMaxRows() - 1) partSheet.insertRowAfter(partSheet.getMaxRows());
   contiguousRowRunsDesc_(gone).forEach(function (r) { partSheet.deleteRows(r.start, r.count); });
+}
+/** FO-28-99 — which stored uploads a recordings list has LOST: a piece's
+ *  ListedAs cell holds the id it was on the list under, and the list (`named`)
+ *  has that id no longer. The app never deletes a row from either list, so the
+ *  tab was renamed, replaced or edited by hand — and an upload it once named is
+ *  not one nobody finished. The cell holds the ID, not a tick: pieces retired
+ *  by a replacement (X5) get a new id, and their old mark says nothing of it.
+ *  PURE (Node-pinned). */
+function audioLostIds_(partRows, named) {
+  const out = {};
+  (partRows || []).forEach(function (r) {
+    const id = String(r[QAU.FILE_ID] || '').trim();
+    if (id && String(r[QAU.LISTED] || '').trim() === id && !Object.prototype.hasOwnProperty.call(named, id)) out[id] = true;
+  });
+  return Object.keys(out);
+}
+/** FO-28-99 — write down, on their pieces, which uploads the list names
+ *  tonight. Runs before anything is removed and well inside the
+ *  QA_UPLOAD_ABANDON_DAYS an unnamed upload is kept, so one that was ever a
+ *  recording is marked before it could be taken for abandoned. Takes the lock,
+ *  and reads the rows again under it, only when there is something new. */
+function audioMarkListed_(partSheet, partRows, named) {
+  const due = function (id, mark) { return !!id && mark !== id && Object.prototype.hasOwnProperty.call(named, id); };
+  const cell = function (v) { return String(v == null ? '' : v).trim(); };
+  if (!partRows.some(function (r) { return due(cell(r[QAU.FILE_ID]), cell(r[QAU.LISTED])); })) return;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const n = partSheet.getLastRow() - 1;
+    if (n < 1) return;
+    const ids = partSheet.getRange(2, QAU.FILE_ID + 1, n, 1).getValues();
+    const marks = partSheet.getRange(2, QAU.LISTED + 1, n, 1).getValues();
+    partSheet.getRange(2, QAU.LISTED + 1, n, 1).setNumberFormat('@').setValues(sheetTextRows_(marks.map(function (r, i) {
+      const id = cell(ids[i][0]);
+      return [due(id, cell(r[0])) ? id : cell(r[0])];
+    })));
+  } finally { lock.releaseLock(); }
 }
 /** Remove the stored pieces a clean-up planned — the shared half of the QA and
  *  the coaching clean-ups (28post Batch D). `o`: partSheet, partRows (the whole
@@ -3704,15 +3742,19 @@ function audioCleanupRun_(o) {
   return out;
 }
 /** What a stored-audio clean-up reports of itself: ok, or partial with what is
- *  still in the mailbox and why. `what` names the audio ("QA", "coaching"). */
-function audioCleanupOutcome_(r, what) {
-  if (!r.failed && !r.left && !r.elsewhere) return automationOutcome_('ok');
+ *  still in the mailbox and why, and (FO-28-99) which recordings its list has
+ *  lost. `what` names the audio ("QA", "coaching"), `tab` the list, `ledger`
+ *  the pieces' tab. */
+function audioCleanupOutcome_(r, what, tab, ledger) {
+  const lost = r.lost ? r.lost + ' stored ' + what + ' recording' + (r.lost === 1 ? ' is' : 's are') + ' no longer on the ' + tab + ' tab, so ' + (r.lost === 1 ? 'its' : 'their') +
+    ' audio was kept. If the tab was renamed or replaced, put the old one back. If the rows were deleted on purpose, clear their ListedAs cells in ' + ledger + ' and the next run removes the audio.' : '';
+  if (!r.failed && !r.left && !r.elsewhere) return lost ? automationOutcome_('partial', lost, [r.lost + ' not on ' + tab]) : automationOutcome_('ok');
   const bits = [];
   if (r.elsewhere) bits.push(r.elsewhere + ' recording' + (r.elsewhere === 1 ? ' is' : 's are') + ' not in the mailbox this job runs as (' + r.elsewhereWhy +
     ') \u2014 the account that deploys the web app must be the one that runs installAutomationTriggers');
   if (r.failed) bits.push(r.failed + ' recording' + (r.failed === 1 ? '' : 's') + ' could not be removed from the mailbox');
   if (r.left) bits.push(r.left + ' more ' + (r.left === 1 ? 'is' : 'are') + ' waiting for the next run');
-  return automationOutcome_('partial', 'Stored ' + what + ' audio past its time is still in the mailbox: ' + bits.join('; ') + '. The next nightly run takes it up again.', bits);
+  return automationOutcome_('partial', 'Stored ' + what + ' audio past its time is still in the mailbox: ' + bits.join('; ') + '. The next nightly run takes it up again.' + (lost ? ' ' + lost : ''), lost ? bits.concat([r.lost + ' not on ' + tab]) : bits);
 }
 /** The nightly stored-audio clean-up (rides the nightly purges). Removes, for
  *  good, the mailbox messages of dropped-in recordings past their window and
@@ -3736,31 +3778,41 @@ function removeExpiredQaAudio() {
     const started = Date.now();
     const keep = qaAudioKeepDays_();
     const ss = getQaSS_();
-    const partSheet = ss.getSheetByName(QA_UPLOAD_PARTS_TAB);   // read-only — never provisions
     const recSheet = ss.getSheetByName(QA_RECORDINGS_TAB);
-    let unreadable = 0;
+    const partSheet = ss.getSheetByName(QA_UPLOAD_PARTS_TAB) ? getOrCreateQaUploadPartsSheet_() : null;   // never provisions; heals the header of one that is there
+    let unreadable = 0, lost = 0;
     let r = { done: 0, abandoned: 0, messages: 0, failed: 0, left: 0, elsewhere: 0, elsewhereWhy: '' };
     if (partSheet && partSheet.getLastRow() >= 2) {
       const partRows = partSheet.getRange(2, 1, partSheet.getLastRow() - 1, QA_UPLOAD_PARTS_HEADERS.length).getValues();
-      const recRows = (recSheet && recSheet.getLastRow() >= 2)
+      // FO-28-99: a missing list is a store that could not be read, not a store
+      // with no recordings — read as that, every stored recording looks like an
+      // upload nobody finished. An upload's begin makes the tab, so with pieces
+      // stored it was there. Replaced by an empty one, the marks below say it.
+      if (!recSheet) throw new Error('the ' + QA_RECORDINGS_TAB + ' tab is missing from the QA store, so no stored recording was removed. If it was renamed, put its name back');
+      const recRows = recSheet.getLastRow() >= 2
         ? recSheet.getRange(2, 1, recSheet.getLastRow() - 1, QA_RECORDINGS_HEADERS.length).getValues() : [];
       const plan = qaAudioCleanupPlan_(recRows, partRows, started, keep, QA_UPLOAD_ABANDON_DAYS);
       unreadable = plan.unreadable;
+      lost = plan.lost.length;
+      const listed = {};
+      recRows.forEach(function (row) { listed[String(row[QAR.FILE_ID] || '').trim()] = true; });
+      audioMarkListed_(partSheet, partRows, listed);
       const work = plan.expire.map(function (e) { return { fid: e.fileId, kind: e.deleted ? 'deleted' : (e.reviewed ? 'reviewed' : 'unreviewed') }; })
         .concat(plan.abandoned.map(function (id) { return { fid: id, kind: 'abandoned' }; }));
       r = audioCleanupRun_({ partSheet: partSheet, partRows: partRows, work: work, label: QA_UPLOAD_LABEL,
         maxMsgs: QA_AUDIO_CLEAN_MAX_MSGS, maxMs: QA_AUDIO_CLEAN_MAX_MS, started: started,
         inUse: function (fid) {   // a recording that holds its audio by now is in the queue, not abandoned (X4)
-          const inQueue = recSheet ? qaFindRecordingRow_(recSheet, fid) : null;
+          const inQueue = qaFindRecordingRow_(recSheet, fid);
           return !!(inQueue && !(Number(inQueue.row[QAR.AUDIO_REMOVED_MS]) > 0));
         },
         forget: function (w) { qaAudioForget_(partSheet, w.fid, w.kind, Date.now()); } });
     }
+    r.lost = lost;
     writeAuditLog_(_SYSTEM_AUDIT_EMP_, 'QaAudioCleanup', '', '', false, 0,
       'keepReviewedDays=' + keep.reviewed + '; keepUnreviewedDays=' + keep.unreviewed + '; recordings=' + r.done +
-      '; abandonedUploads=' + r.abandoned + '; messages=' + r.messages + '; failed=' + r.failed + '; left=' + r.left + (unreadable ? '; noDate=' + unreadable : '') + (r.elsewhere ? '; otherMailbox=' + r.elsewhere : ''));
+      '; abandonedUploads=' + r.abandoned + '; messages=' + r.messages + '; failed=' + r.failed + '; left=' + r.left + (unreadable ? '; noDate=' + unreadable : '') + (r.elsewhere ? '; otherMailbox=' + r.elsewhere : '') + (lost ? '; notListed=' + lost : ''));
     Logger.log('removeExpiredQaAudio: removed the audio of ' + r.done + ' recording(s) and ' + r.abandoned + ' abandoned upload(s); ' + r.failed + ' failed, ' + r.left + ' left.');
-    return { outcome: audioCleanupOutcome_(r, 'QA') };
+    return { outcome: audioCleanupOutcome_(r, 'QA', QA_RECORDINGS_TAB, QA_UPLOAD_PARTS_TAB) };
   });
 }
 /** What to say when a dropped-in recording's audio is gone because the

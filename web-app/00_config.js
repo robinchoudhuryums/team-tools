@@ -3840,9 +3840,9 @@ const QA_UPLOAD_PARTS_TAB = 'QaUploadParts';
 // the piece (the one the web app runs as). The nightly clean-up runs as the
 // account that installed the triggers; when that is someone else, the message
 // is not in ITS mailbox, and "not found" there must never read as "removed".
-const QA_UPLOAD_PARTS_HEADERS = ['FileId', 'Part', 'Parts', 'MsgId', 'Bytes', 'Mime', 'AddedMs', 'Name', 'SizeBytes', 'By', 'Mailbox'];
-const QAU = { FILE_ID: 0, PART: 1, PARTS: 2, MSG_ID: 3, BYTES: 4, MIME: 5, ADDED_MS: 6, NAME: 7, SIZE: 8, BY: 9, BOX: 10 };
-const QA_UPLOAD_PARTS_TEXT_IDX = [QAU.FILE_ID, QAU.MSG_ID, QAU.MIME, QAU.NAME, QAU.BY, QAU.BOX];
+const QA_UPLOAD_PARTS_HEADERS = ['FileId', 'Part', 'Parts', 'MsgId', 'Bytes', 'Mime', 'AddedMs', 'Name', 'SizeBytes', 'By', 'Mailbox', 'ListedAs'];
+const QAU = { FILE_ID: 0, PART: 1, PARTS: 2, MSG_ID: 3, BYTES: 4, MIME: 5, ADDED_MS: 6, NAME: 7, SIZE: 8, BY: 9, BOX: 10, LISTED: 11 };
+const QA_UPLOAD_PARTS_TEXT_IDX = [QAU.FILE_ID, QAU.MSG_ID, QAU.MIME, QAU.NAME, QAU.BY, QAU.BOX, QAU.LISTED];
 const QA_UPLOAD_LABEL = 'QA-Recordings';
 // Whose recordings a stored piece belongs to — see COACH_AUDIO_STORE.
 const QA_AUDIO_STORE = { label: QA_UPLOAD_LABEL, subject: 'QA recording', webm: false, types: 'MP3, WAV, M4A or OGG', again: 'drop the file again',

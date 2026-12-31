@@ -7363,6 +7363,27 @@
     "voidCoaching"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-31",
+   "why": "FO-28-99: a stored recording its list no longer names is kept and reported; both clean-ups",
+   "added": [
+    "audioLostIds_",
+    "audioMarkListed_"
+   ],
+   "removed": [],
+   "changed": [
+    "QAU",
+    "QA_UPLOAD_PARTS_HEADERS",
+    "QA_UPLOAD_PARTS_TEXT_IDX",
+    "audioCleanupOutcome_",
+    "audioPartPut_",
+    "coachAudioCleanupPlan_",
+    "qaAudioCleanupPlan_",
+    "removeExpiredCoachingAudio",
+    "removeExpiredQaAudio"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -10535,7 +10556,7 @@
   "QAU": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "d280e9441fd13a93"
+   "sha": "8ee6d9e6f8c4b850"
   },
   "QA_ATTRIB_CACHE_SEC": {
    "file": "00_config.js",
@@ -10845,7 +10866,7 @@
   "QA_UPLOAD_PARTS_HEADERS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "49aa1b549eb8ab77"
+   "sha": "9897a3133df9ee3b"
   },
   "QA_UPLOAD_PARTS_TAB": {
    "file": "00_config.js",
@@ -10855,7 +10876,7 @@
   "QA_UPLOAD_PARTS_TEXT_IDX": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "1d869e117b5df40f"
+   "sha": "f89c9ca8e7525e33"
   },
   "QA_UPLOAD_ROSTER_CACHE_SEC": {
    "file": "00_config.js",
@@ -12100,7 +12121,7 @@
   "audioCleanupOutcome_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "348a440e40a3facb"
+   "sha": "9a8fbfbf30c81904"
   },
   "audioCleanupRun_": {
    "file": "90_qa.js",
@@ -12122,10 +12143,20 @@
    "kind": "function",
    "sha": "df9cca720f72ba78"
   },
+  "audioLostIds_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "d11bd75bba930b6b"
+  },
+  "audioMarkListed_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "f6135e57bc04b1d3"
+  },
   "audioPartPut_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "dc9a21c28208ec01"
+   "sha": "a3f1ac151c55802e"
   },
   "audioPartRowsForget_": {
    "file": "90_qa.js",
@@ -13220,7 +13251,7 @@
   "coachAudioCleanupPlan_": {
    "file": "82_coaching.js",
    "kind": "function",
-   "sha": "3a228451e0ed1143"
+   "sha": "43ea6cf8bbe3e1d5"
   },
   "coachAudioEnd_": {
    "file": "82_coaching.js",
@@ -18715,7 +18746,7 @@
   "qaAudioCleanupPlan_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "98a9d495a668ae2c"
+   "sha": "4d1fd247cfcf2a91"
   },
   "qaAudioEndByReview_": {
    "file": "90_qa.js",
@@ -19505,12 +19536,12 @@
   "removeExpiredCoachingAudio": {
    "file": "82_coaching.js",
    "kind": "function",
-   "sha": "053e0608e8ed65f9"
+   "sha": "b4b26dd71b51dc6c"
   },
   "removeExpiredQaAudio": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "06d0d75fd1df62c9"
+   "sha": "0b38681ae2e98dc8"
   },
   "renameCallNoteTag": {
    "file": "30_callnotes.js",

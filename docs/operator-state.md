@@ -325,7 +325,13 @@ entry says which it is.
   nothing, the health dot says "not in the mailbox this job runs as" with
   both addresses, and the fix is to run `installAutomationTriggers` signed in
   as the deploying account. (The `QaUploadParts` tab gains a trailing
-  `Mailbox` column for this, on its own.) **The agent
+  `Mailbox` column for this, on its own.) **If the health dot says stored
+  recordings "are no longer on the QaRecordings tab"** (or that the tab is
+  missing; FO-28-99, 2026-12-31), the tab was renamed, replaced or edited by
+  hand, and their audio was kept. Put the old tab back. If the rows were
+  deleted on purpose, clear those recordings' cells in the trailing `ListedAs`
+  column of `QaUploadParts` (the app adds the column) and the next night
+  removes the audio. **The agent
   suggestion** reads the call report's `DQE Historical Data` tab (who took
   calls on the call's day); when that tab cannot be read the panel says so and
   suggests nobody. **Before part 2 the note here read:** nothing removes the audio —
@@ -2736,7 +2742,10 @@ entry says which it is.
   purges, so no trigger is added; like QA's, it works only when the triggers
   were installed by the deploying account. It also removes an upload nobody
   logged after two days. If it says the Coaching tab is missing, the tab was
-  renamed or deleted: put its name back; nothing was removed.
+  renamed or deleted: put its name back; nothing was removed. If it says a
+  recording is no longer on the Coaching tab, the tab was replaced or a row was
+  deleted by hand: the audio was kept. Put the old tab back or, for a row
+  deleted on purpose, clear its `ListedAs` cells in `CoachingAudioParts`.
 <a id="operator-the-activitylog-tab-and-timesheet-column-j"></a>
 <a id="operator-ac1-activity-levels"></a>
 - **Activity levels — ActivityLog's `Counts` and `Kind` columns, ActivitySummary's `Counts` (AC1, operator 2026-11-11).**

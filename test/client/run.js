@@ -29033,7 +29033,7 @@ test('S2: every raw plain-text write sits after a setNumberFormat(\'@\') in its 
   // added the handbook feedback export: section titles and reps' notes.
   // HB1.4 added the handbook app's search mirror (a JSON cell — "3/4" in a synonym must stay text).
   // HB3.1 added the handbook's quizzes on import (a title like "3/4" stays text).
-  assert.deepStrictEqual(uses.sort(), ['accrualLedgerWriteRows_', 'acknowledgeCoaching', 'archiveSheetRowsOlderThan_', 'exportCallNotesRange', 'exportHandbookFeedback', 'kbMirrorSearchConfig_', 'qaAudioForget_', 'qaRestoreFinish_', 'qaSetRecordingAgent', 'qaSetRecordingStatus', 'qaSetRecordingsAgent', 'qaUploadSwap_', 'saveEmpDocTemplate', 'saveMyScratchpad', 'saveQuiz', 'scratchpadPageOp',
+  assert.deepStrictEqual(uses.sort(), ['accrualLedgerWriteRows_', 'acknowledgeCoaching', 'archiveSheetRowsOlderThan_', 'audioMarkListed_', 'exportCallNotesRange', 'exportHandbookFeedback', 'kbMirrorSearchConfig_', 'qaAudioForget_', 'qaRestoreFinish_', 'qaSetRecordingAgent', 'qaSetRecordingStatus', 'qaSetRecordingsAgent', 'qaUploadSwap_', 'saveEmpDocTemplate', 'saveMyScratchpad', 'saveQuiz', 'scratchpadPageOp',
     'setOneOnOneCadence', 'sheetReplaceBody_', 'updateCallNote', 'voidCoaching', 'voidDoc', 'adpSetAdjReason_'].sort(),
     'the raw plain-text writers are exactly the known list (28post X5 added the change-over of the stored pieces of a recording; 28post X4 added the skip reason a restore clears; Cycle 28 F7 moved the data-table import onto sheetReplaceBody_; 26post P1 added the Timesheet\'s adjustment reason, column K; 26post QA-R2 added the group agent write and the skip reason the clean-up writes; cycle 26 F44 made a template name and body and a quiz title text cells; cycle 26 F40 moved the handbook quizzes and forms onto the one in-place writer, sheetReplaceBody_; HB4.1 added the form library\'s tab; the Script Property consolidation the PTO accrual ledger tab; Batch S the Scratchpad page names; Batch F a manager\'s cadence stamp)');
   assert.deepStrictEqual(appenders.sort(), ['accrualLedgerWriteRows_', 'activityLogCondenseAndPurge_', 'audioPartPut_', 'createCoaching', 'intakeSendAcct_', 'issueDoc', 'kbRecordSearchSignal_', 'logOneOnOne', 'qaAddComment', 'qaCreateManualRecording', 'qaSaveScorecard', 'qaSetExemption', 'qaSyncRecordings', 'qaUploadFinish', 'saveEmpDocTemplate', 'saveQuiz',
@@ -54095,7 +54095,7 @@ const QA1_SERVER_FNS = ['qaChunkRange_', 'qaRowRuns_', 'qaRowsForFiles_', 'qaWan
   // 28post X5
   'qaUploadPieceRead_', 'qaUploadDamage_', 'qaUploadMsgKey_', 'qaUploadSwap_',
   // 28post Batch D — the halves shared with the coaching recordings
-  'audioPartPut_', 'audioIsWebm_', 'audioKeepSetting_', 'audioLastDay_', 'audioPartRowsForget_', 'audioCleanupRun_', 'audioCleanupOutcome_'];
+  'audioPartPut_', 'audioIsWebm_', 'audioKeepSetting_', 'audioLastDay_', 'audioPartRowsForget_', 'audioCleanupRun_', 'audioCleanupOutcome_', 'audioLostIds_', 'audioMarkListed_'];
 /** The upload endpoints in a sandbox with a fake QA spreadsheet and a fake
  *  mailbox. Pieces are SIX bytes here (the real size is 3 MB) so a 16-byte
  *  "recording" is three pieces. `o`: manager, gmailCode, appendThrows, roster,
@@ -54927,8 +54927,9 @@ test('QA-R2 (driven): the nightly clean-up removes messages outside the lock and
   assert.deepStrictEqual([by[fresh][15], by[fresh][6]], [0, 'done']);
   assert.strictEqual(c.rec._rows.length, 5, 'no recording row is ever deleted — the review is kept');
   // Order: for each recording, its messages are removed before the lock is taken, and the sheet is changed under it.
-  const firstDel = c.log.findIndex((l) => /^mail-delete:/.test(l)), firstLock = c.log.indexOf('lock');
-  assert.ok(firstDel >= 0 && firstDel < firstLock, 'the mailbox is called OUTSIDE the lock (g17)');
+  // (FO-28-99: the pieces are marked with the id the list names them under first, in a lock of its own.)
+  const firstDel = c.log.findIndex((l) => /^mail-delete:/.test(l)), mark = c.log.findIndex((l) => /^write:QaUploadParts:r2c12/.test(l));
+  assert.ok(mark > 0 && c.log.indexOf('unlock') < firstDel && mark < firstDel && firstDel < c.log.indexOf('lock', c.log.indexOf('lock') + 1), 'the mailbox is called OUTSIDE the lock (g17)');
   c.log.forEach((l, i) => { if (/^(write|delete):/.test(l)) assert.ok(c.log.lastIndexOf('lock', i) > c.log.lastIndexOf('unlock', i), l + ' is under the lock'); });
   c.log.forEach((l, i) => { if (/^mail-delete/.test(l)) assert.ok(c.log.lastIndexOf('lock', i) <= c.log.lastIndexOf('unlock', i), l + ' is outside it'); });
   assert.deepStrictEqual(c.log.filter((l) => /^audit:|^outcome:/.test(l)),
@@ -55021,8 +55022,8 @@ test('QA-R2 (driven): the clean-up acts only on pieces in ITS OWN mailbox — ru
   const other = qa1Ctx_({ runAs: 'installer@x.test' });
   seed(other, 'owner@x.test');
   const res = other.removeExpiredQaAudio();
-  assert.deepStrictEqual([other.log.filter((l) => /^mail-|^write:|^delete:/.test(l)), other.rec._rows[1][15], other.parts._rows.length], [[], 0, 3],
-    'no mailbox call, no row removed, the recording NOT marked as having lost its audio');
+  assert.deepStrictEqual([other.log.filter((l) => /^mail-|^write:|^delete:/.test(l)), other.rec._rows[1][15], other.parts._rows.length], [['write:QaUploadParts:r2c12x2'], 0, 3],
+    'no mailbox call, no row removed (the one write is FO-28-99\'s mark), the recording NOT marked as having lost its audio');
   assert.strictEqual(res.outcome.status, 'partial');
   assert.ok(/1 recording is not in the mailbox this job runs as \(stored in the mailbox of owner@x\.test, and this run is installer@x\.test\)/.test(res.outcome.message) &&
     /the account that deploys the web app must be the one that runs installAutomationTriggers/.test(res.outcome.message), res.outcome.message);
@@ -66099,6 +66100,52 @@ function bdSend_(c, buf, skip) {
 }
 const bdPlay_ = (c, id) => { let out = [], n = 1; for (let i = 0; i < n; i++) { const r = hJ(c.getCoachingAudioChunk(id, i)); if (!r.success) return r; n = r.chunks; out.push(Buffer.from(r.b64, 'base64')); } return Buffer.concat(out); };
 
+test('FO-28-99: a recordings list that is missing or was replaced never makes QA\'s clean-up remove stored audio; it is said, and an upload that never was a recording still goes (driven)', () => {
+  const kept = qa2Id_(1), old = qa2Id_(2), stray = qa2Id_(3), fresh = qa2Id_(4);
+  const seed = () => { const c = qa1Ctx_({ props: { QA_AUDIO_KEEP_REVIEWED_DAYS: '0', QA_AUDIO_KEEP_UNREVIEWED_DAYS: '0' } });
+    c.rec._rows.push(qa2Rec_(kept, { status: 'done', statusMs: QA2_NOW - 9 * QA2_DAY }), qa2Rec_(old, { addedMs: QA2_NOW - 50 * QA2_DAY }));
+    qa2Piece_(c, kept, 0, 2, QA2_NOW - 9 * QA2_DAY, 'k0'); qa2Piece_(c, stray, 0, 2, QA2_NOW - 5 * QA2_DAY, 's0'); qa2Piece_(c, kept, 1, 2, QA2_NOW - 9 * QA2_DAY, 'k1'); qa2Piece_(c, old, 0, 1, QA2_NOW - 50 * QA2_DAY, 'o0');
+    return c; };
+  const boxOf = (c) => Object.keys(c.mailbox).sort();
+  // The tab is gone (renamed): the run fails by name and touches nothing.
+  const gone = seed(), ss = gone.getQaSS_();
+  gone.getQaSS_ = () => ({ getSheetByName: (n) => (n === 'QaRecordings' ? null : ss.getSheetByName(n)) });
+  assert.throws(() => gone.removeExpiredQaAudio(), /QaRecordings tab is missing from the QA store, so no stored recording was removed\. If it was renamed, put its name back/);
+  assert.deepStrictEqual([boxOf(gone), gone.log.filter((l) => /^mail-|^write:|^delete:|^audit:/.test(l))], [['k0', 'k1', 'o0', 's0'], []], 'THE REGRESSION: every recording read as an upload nobody finished');
+  // An ordinary night marks each piece with the id its recording is listed under, and removes the upload that never was one.
+  const c = seed();
+  assert.strictEqual(c.removeExpiredQaAudio().outcome.status, 'ok');
+  assert.deepStrictEqual([boxOf(c), c.parts._rows.slice(1).map((r) => [r[0], r[11]])], [['k0', 'k1', 'o0'], [[kept, kept], [kept, kept], [old, old]]]);
+  c.log.length = 0;
+  c.removeExpiredQaAudio();
+  assert.deepStrictEqual(c.log.filter((l) => /^lock|^write:/.test(l)), [], 'nothing new to mark: no lock is taken');
+  // The tab was renamed and opening QA made an empty one in its place; one new recording has been added since.
+  c.rec._rows.splice(1, 2, qa2Rec_(fresh, {}));
+  qa2Piece_(c, fresh, 0, 1, QA2_NOW - QA2_DAY, 'f0'); qa2Piece_(c, stray, 0, 2, QA2_NOW - 5 * QA2_DAY, 's1');
+  c.log.length = 0;
+  const res = c.removeExpiredQaAudio();
+  assert.deepStrictEqual(boxOf(c), ['f0', 'k0', 'k1', 'o0'], 'THE REGRESSION: what the old list named is kept; only the stray upload goes');
+  assert.strictEqual(res.outcome.status, 'partial');
+  assert.strictEqual(res.outcome.message, '2 stored QA recordings are no longer on the QaRecordings tab, so their audio was kept. If the tab was renamed or replaced, put the old one back. If the rows were deleted on purpose, clear their ListedAs cells in QaUploadParts and the next run removes the audio.');
+  assert.ok(c.log.some((l) => /^audit:QaAudioCleanup:.*abandonedUploads=1;.*; notListed=2$/.test(l)), c.log.join('\n'));
+  // The way out works: one cleared on purpose goes the next night, the other stays.
+  c.parts._rows.forEach((r) => { if (r[0] === old) r[11] = ''; });
+  c.removeExpiredQaAudio();
+  assert.deepStrictEqual(boxOf(c), ['f0', 'k0', 'k1']);
+  // Pieces a replacement retired (X5) keep their mark under a NEW id: they are an abandoned upload, as before.
+  const x = seed(); x.removeExpiredQaAudio();
+  const retired = qa2Id_(8);
+  x.parts._rows.forEach((r) => { if (r[0] === kept) r[0] = retired; });
+  qa2Piece_(x, kept, 0, 1, QA2_NOW, 'n0');
+  x.removeExpiredQaAudio();
+  assert.deepStrictEqual([boxOf(x), x.parts._rows.slice(1).map((r) => r[11])], [['n0', 'o0'], [old, kept]], 'the damaged pieces go, and the new ones are marked');
+  // Rows that moved between the read and the lock are marked by their own id, never by position.
+  const m = seed(); let once = false;
+  m.LockService = { getScriptLock: () => ({ waitLock: () => { if (!once) { once = true; m.parts._rows.splice(1, 0, [stray, 1, 2, 's9', 6, 'audio/mpeg', QA2_NOW, 'n', 16, 'by', '', '']); } }, releaseLock: () => {} }) };
+  m.removeExpiredQaAudio();
+  assert.deepStrictEqual(m.parts._rows.slice(1).map((r) => [r[0], r[11] || '']), [[stray, ''], [kept, kept], [stray, ''], [kept, kept], [old, old]]);
+});
+
 test('28post BD: a recording is sent whole before the item that names it, and plays back byte for byte; the item, the audit row and the ledger carry no file name (driven)', () => {
   const c = bdCtx_();
   const id = bdSend_(c, QA1_MP3);
@@ -66237,11 +66284,21 @@ test('28post BD: the nightly clean-up takes what is past its time and what nobod
   assert.ok(!c.log.some((x) => /QaUploadParts|QaRecordings/.test(x)), 'QA\'s tabs are never touched');
   // The plan itself never calls a named recording abandoned (the re-check before a delete is a second guard, not the rule).
   const part = (id, ms) => { const r = c.ledger._rows[1].slice(); r[0] = id; r[6] = ms; return r; }, A = 'cau-' + 'a'.repeat(32), B = 'cau-' + 'b'.repeat(32);
-  assert.deepStrictEqual(hJ(c.coachAudioCleanupPlan_([{ audioKey: A, status: 'open' }], [part(A, now - 9 * D), part(B, now - 9 * D)], now, 90, 2)), { expire: [], unreadable: 0, abandoned: [B] });
+  assert.deepStrictEqual(hJ(c.coachAudioCleanupPlan_([{ audioKey: A, status: 'open' }], [part(A, now - 9 * D), part(B, now - 9 * D)], now, 90, 2)), { expire: [], unreadable: 0, lost: [], abandoned: [B] });
   // A store that lost its Coaching tab is not a store with no items.
   delete c.tabs.Coaching; c.at(now + 400 * D);
   assert.throws(() => c.removeExpiredCoachingAudio(), /Coaching tab is missing/);
   assert.strictEqual(Object.keys(c.mailbox).length, 12, 'nothing was removed');
+  // FO-28-99: opening Coaching makes a new EMPTY tab in place of a renamed one, so "missing" alone does not catch it.
+  const q = bdCtx_(), sent = bdSend_(q, QA1_MP3), stray = bdSend_(q, QA1_MP3.subarray(0, 6));
+  assert.ok(q.createCoaching({ audio: { id: sent, size: 16 } }).success);
+  assert.strictEqual(q.removeExpiredCoachingAudio().outcome.status, 'ok');
+  assert.deepStrictEqual(q.ledger._rows.slice(1).map((r) => [r[0], r[11]]), [[sent, sent], [sent, sent], [sent, sent], [stray, '']], 'an ordinary night marks the pieces an item names');
+  q.coach._rows.length = 1;
+  q.at(1795700000000 + 5 * QA2_DAY);
+  const lost = q.removeExpiredCoachingAudio();
+  assert.deepStrictEqual([Object.keys(q.mailbox).length, q.ledger._rows.slice(1).map((r) => r[0]), lost.outcome.status], [3, [sent, sent, sent], 'partial'], 'THE REGRESSION: the item\'s recording is kept; the upload nobody used goes');
+  assert.ok(/^1 stored coaching recording is no longer on the Coaching tab, so its audio was kept\..* clear their ListedAs cells in CoachingAudioParts/.test(lost.outcome.message), lost.outcome.message);
   const none = bdCtx_({ noHr: true }); none.removeExpiredCoachingAudio();
   assert.deepStrictEqual(Array.from(none.log), ['gate:removeExpiredCoachingAudio', 'outcome:CoachingAudioCleanup:ok']);
 });

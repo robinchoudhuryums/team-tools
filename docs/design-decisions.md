@@ -8974,6 +8974,20 @@ pick them up without re-deriving the context.
     that recording, and a second copy would outlive QA's own clean-up.
   - **A missing Coaching tab stops the clean-up.** Read as "no items", it would
     make every stored recording look abandoned.
+  - **A list that has lost a recording is not a list that never had it
+    (FO-28-99, 2026-12-31).** The clean-ups took "not on the list" for "an
+    upload nobody finished". With the `QaRecordings` tab renamed, that was every
+    stored recording, and their audio would have gone the same night. A missing
+    tab now fails the run, as it already did for coaching. That alone is not
+    enough: opening QA or Coaching makes a new empty tab in place of the
+    renamed one. So each night the pieces are marked (`ListedAs`) with the id
+    the list names them under, and a marked piece the list no longer names is
+    kept and reported. The cell holds the id, not a tick, because pieces
+    retired by "Replace audio" get a new id and must still go. The app never
+    deletes a row from either list, so a lost one was always a person's edit.
+    **What it cannot see:** a recording added and lost before its first
+    2 am run, which was never marked.
+
 - <a id="p26-r8"></a>**26post R8: the missed clock-out alert in the managers' morning, the handbook's reminders on workdays, assignment → resolution time for managers, a member's first name in a thank-you, a Q43 entry that is not neurological offered out, and Sync from Drive only where it can run (operator 2026-12-03 — FO-26-32, -31, -36, -46, -21 and the Spanish courtesy names).**
   - **The alert's hour is the managers' (FO-26-32).** `sendDailyMissedPunchAlerts`
     ran at 6 am IST — the managers' previous evening. Its trigger now runs at

@@ -11,6 +11,12 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-31 — FO-28-99 (a lost recordings list no longer costs the audio)
+
+Adds NO operator state to set: a trailing `ListedAs` column on `QaUploadParts` and `CoachingAudioParts`, made by the app and filled in on the first nights after the deploy.
+
+- The nightly recording clean-ups keep the audio of a recording whose row has gone from its tab, and the health dot says so with what to do. Before, renaming or replacing the `QaRecordings` tab would have removed every stored recording.
+
 ## 2026-12-31 — 28post Batch D (a call recording on a coaching item)
 
 Adds a tab, a mailbox label and one optional Script Property, all made or defaulted by the app: `CoachingAudioParts` in the HR store, `Coaching-Recordings` in the deploying account's mailbox, and `COACH_AUDIO_KEEP_DAYS` (90; 0 keeps every recording). See [the entry](operator-state.md#operator-coaching-recordings-28post). Only Team Tools needs a push and a New version. No trigger to reinstall. **What people will notice:**
