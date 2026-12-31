@@ -5888,3 +5888,10 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - A break that put the closest title anywhere passed at first: the fixture listed the short title first. A sort needs a fixture in the wrong order.
 - `coaching-handbook-chapter-*` and `coaching-chapter-drawer-*` draw a chapter in the picker and in the drawer; they set the section list, since the shared fixture's tree has none of these chapters.
 - The 45-days-on run caught what a Wednesday hid: the R17 Team Punches test draws "today", and an activity flag is no longer drawn on a weekend. It now expects the flag on a working day and none on a weekend, by the viewer's own date (a run late on a US Sunday is already Monday in India).
+
+## 28post Batch D — a call recording on a coaching item (2026-12-31)
+
+- `bdCtx_` is `qa1Ctx_` (QA's fake mailbox and sheets) with a Coaching tab and its own ledger beside it, so the shared piece functions run against the same mailbox the QA tests use. `qa1Ctx_` now also hands out `mkSheet`.
+- Functions that moved behind a shared half must stay in the nets that found them by their own text: F66(b) derived lock-takers from `waitLock` in the body, and `qaUploadPart` and `removeExpiredQaAudio` dropped out of it when the lock moved into `audioPartPut_` and `audioCleanupRun_`. The net now follows those two.
+- A constant followed by a comment ending in ";" is read past its own line by `c23ConstCtx_`. Put the comment above the constant.
+- `coaching-rec-*` draws a real one-second tone in the composer, a send in progress, an item from a QA review and the player. It caught the keep-until line under AA on the dark praise card.

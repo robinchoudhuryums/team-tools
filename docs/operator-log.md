@@ -11,6 +11,14 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-31 — 28post Batch D (a call recording on a coaching item)
+
+Adds a tab, a mailbox label and one optional Script Property, all made or defaulted by the app: `CoachingAudioParts` in the HR store, `Coaching-Recordings` in the deploying account's mailbox, and `COACH_AUDIO_KEEP_DAYS` (90; 0 keeps every recording). See [the entry](operator-state.md#operator-coaching-recordings-28post). Only Team Tools needs a push and a New version. No trigger to reinstall. **What people will notice:**
+- Log coaching has Call recording (optional): add or drop one file, play it, remove it. Log sends it before the item is logged; a large one takes a minute or more, and the page must stay open.
+- A Recording button on the card, for the rep and the managers who can see the item, praise included.
+- A line on the card with the last day the recording is kept, or that it goes 90 days after it is acknowledged.
+- Admin → System lists "Coaching recording clean-up" from the first night.
+
 ## 2026-12-30 — 28post follow-ons Batch 3 (screens that did not say what happened)
 
 Adds NO operator state. Only Team Tools needs a push and a New version. **What people will notice:**

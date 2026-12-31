@@ -1120,6 +1120,7 @@ test('TRIPWIRE (H-1): coaching overdue consumers use coachParseTs_, never the T-
   // the same CONFIG.TIMEZONE space-form stamp — for the quiz retry limit.
   const GUARDED = ['getCoachingDashboard', 'coachUnackedAll_', 'getMyCoaching',
     'coachRecapBuckets_', 'coachAnalytics_', 'trainQuizAttemptList_',
+    'coachAudioEnd_',   // 28post Batch D: when an item's recording is past its time
     'sendCoachingRecapDigest'];   // cycle 26 F44: the previous recap's heartbeat stamp
   GUARDED.forEach((fn) => {
     const src = extractRawFunction('Code.js', fn);
@@ -2622,7 +2623,7 @@ test('F17: coaching severity options === COACH_SEVERITIES', () => {
   const chips = /\['minor', 'major', 'critical'\]\.map\(function \(s\) \{/.test(co) ? ['minor', 'major', 'critical'] : [];
   assert.ok(chips.length === 3, 'found the three severity chips');
   assert.ok(/data-coach-kind="praise"/.test(co), 'found the Praise kind button');
-  assert.ok(/COACH_DRAWER\.kind === 'praise' \? 'praise' : COACH_DRAWER\.sev/.test(co), 'kind === praise stores the praise enum; else the chip (no migration)');
+  assert.ok(/var praise = COACH_DRAWER\.kind === 'praise';/.test(co) && /severity: praise \? 'praise' : COACH_DRAWER\.sev/.test(co), 'kind === praise stores the praise enum; else the chip (no migration)');
   const opts = ['praise'].concat(chips);
   const server = arrayLiteral_(codeSrc, 'COACH_SEVERITIES');
   assert.deepStrictEqual(opts, server,
@@ -21343,8 +21344,8 @@ console.log('\ndesign handoff PR 4 — Coaching');
 
 test('PR4-1: server contract — 19 trailing-column headers ↔ CO indices, validate accepts the new fields, reply only on the open→acked transition, praise never counts as open, voided capped + reported', () => {
   const headers = arrayLiteral_(codeSrc, 'COACH_HEADERS');
-  assert.strictEqual(headers.join('|'), ['CoachId','EmpId','EmpName','PatientTRX','Severity','WhatHappened','WhatShould','NoteId','Status','CreatedBy','CreatedAt','AcknowledgedAt','AckBy','VoidReason','RepResponse','FollowUpAt','NudgedAt','NoteDate','QaFileId','ImageKey','HandbookJson'].join('|'),
-    'the five PR-4 columns are TRAILING (back-compat like CN_HEADERS — operator decision 2), then Batch F\'s ImageKey, then 28post Batch 8\'s HandbookJson');
+  assert.strictEqual(headers.join('|'), ['CoachId','EmpId','EmpName','PatientTRX','Severity','WhatHappened','WhatShould','NoteId','Status','CreatedBy','CreatedAt','AcknowledgedAt','AckBy','VoidReason','RepResponse','FollowUpAt','NudgedAt','NoteDate','QaFileId','ImageKey','HandbookJson','AudioKey','AudioRemovedMs','VoidedMs'].join('|'),
+    'the five PR-4 columns are TRAILING (back-compat like CN_HEADERS — operator decision 2), then Batch F\'s ImageKey, then 28post Batch 8\'s HandbookJson, then Batch D\'s recording columns');
   const coSrc = /const CO = \{([^}]*)\};/.exec(codeSrc)[1];
   const co = {}; [...coSrc.matchAll(/(\w+):\s*(\d+)/g)].forEach((m) => { co[m[1]] = +m[2]; });
   assert.strictEqual(Object.keys(co).length, headers.length, 'CO names every header');
@@ -29035,7 +29036,7 @@ test('S2: every raw plain-text write sits after a setNumberFormat(\'@\') in its 
   assert.deepStrictEqual(uses.sort(), ['accrualLedgerWriteRows_', 'acknowledgeCoaching', 'archiveSheetRowsOlderThan_', 'exportCallNotesRange', 'exportHandbookFeedback', 'kbMirrorSearchConfig_', 'qaAudioForget_', 'qaRestoreFinish_', 'qaSetRecordingAgent', 'qaSetRecordingStatus', 'qaSetRecordingsAgent', 'qaUploadSwap_', 'saveEmpDocTemplate', 'saveMyScratchpad', 'saveQuiz', 'scratchpadPageOp',
     'setOneOnOneCadence', 'sheetReplaceBody_', 'updateCallNote', 'voidCoaching', 'voidDoc', 'adpSetAdjReason_'].sort(),
     'the raw plain-text writers are exactly the known list (28post X5 added the change-over of the stored pieces of a recording; 28post X4 added the skip reason a restore clears; Cycle 28 F7 moved the data-table import onto sheetReplaceBody_; 26post P1 added the Timesheet\'s adjustment reason, column K; 26post QA-R2 added the group agent write and the skip reason the clean-up writes; cycle 26 F44 made a template name and body and a quiz title text cells; cycle 26 F40 moved the handbook quizzes and forms onto the one in-place writer, sheetReplaceBody_; HB4.1 added the form library\'s tab; the Script Property consolidation the PTO accrual ledger tab; Batch S the Scratchpad page names; Batch F a manager\'s cadence stamp)');
-  assert.deepStrictEqual(appenders.sort(), ['accrualLedgerWriteRows_', 'activityLogCondenseAndPurge_', 'createCoaching', 'intakeSendAcct_', 'issueDoc', 'kbRecordSearchSignal_', 'logOneOnOne', 'qaAddComment', 'qaCreateManualRecording', 'qaSaveScorecard', 'qaSetExemption', 'qaSyncRecordings', 'qaUploadFinish', 'qaUploadPart', 'saveEmpDocTemplate', 'saveQuiz',
+  assert.deepStrictEqual(appenders.sort(), ['accrualLedgerWriteRows_', 'activityLogCondenseAndPurge_', 'audioPartPut_', 'createCoaching', 'intakeSendAcct_', 'issueDoc', 'kbRecordSearchSignal_', 'logOneOnOne', 'qaAddComment', 'qaCreateManualRecording', 'qaSaveScorecard', 'qaSetExemption', 'qaSyncRecordings', 'qaUploadFinish', 'saveEmpDocTemplate', 'saveQuiz',
     'setOneOnOneCadence', 'submitCallNote', 'overtimeMarkWrite_', 'submitPunchAdjustRequests', 'drCommentSave_', 'awardsAppendLocked_'].sort(),
     'the plain-text appenders are exactly the five QA writers (28post Batch 9 added a team badge; 28post Batch 2 the Dept Request resolve comment; 26post P2 added a manager\'s overtime mark; Cycle 28 F38 a rep\'s adjustment request, whose reason is copied into Timesheet column K), plus the coaching, doc and note creators (cycle 23 HR-1 + CN-7), the intake account backup row (cycle 25 F49), the search signal (cycle 25 E6) and the PTO accrual ledger tab (the Script Property consolidation), the activity summary (Batch G), the 1-on-1 log and cadence (Batch F), and the two upload writers — a stored piece and the finished recording (26post QA-R1)');
   // Every caller chain of a CALLER_LOCKED helper reaches a lock holder: a
@@ -39161,16 +39162,16 @@ test('F45 (cycle 25): a second void of a coaching item writes nothing — the fi
   ctx.getEmployeeInfo_ = () => ({ isManager: true, email: 'm@x.com' });
   ctx.findCoachingRow_ = () => ({ rowIdx: 7, item: { coachId: 'C1', empId: 'E1', severity: 'minor', status } });
   ctx.coachCanManagerSee_ = () => true;
-  ctx.CO = { STATUS: 5, VOID_REASON: 9 }; ctx.COACH_TAB = 'Coaching'; ctx.COACH_HEADERS = [];
+  ctx.CO = { STATUS: 5, VOID_REASON: 9, VOIDED_MS: 11 }; ctx.COACH_TAB = 'Coaching'; ctx.COACH_HEADERS = [];
   ctx.getOrCreateEmpDocSheet_ = () => ({ getRange: (r, c) => { const g = { setNumberFormat: () => g, setValue: (v) => { writes.push([c, v]); return g; } }; return g; } });
   ctx.sheetSafe_ = (x) => x; ctx.sheetText_ = (x) => x;
   ctx.writeAuditLog_ = (...a) => audits.push(a); ctx.pendingTasksBust_ = () => {};
   assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.voidCoaching('C1', 'wrong rep'))), { success: true });
-  assert.strictEqual(writes.length, 2, 'the first void writes the status and its reason');
+  assert.strictEqual(writes.length, 3, 'the first void writes when, the status and its reason (28post Batch D added when)');
   status = 'void';
   const again = JSON.parse(JSON.stringify(ctx.voidCoaching('C1', 'a different reason')));
   assert.deepStrictEqual(again, { success: true, alreadyVoid: true }, 'a second void succeeds, and says it was already done');
-  assert.strictEqual(writes.length, 2, 'THE REGRESSION: the second void rewrote the VoidReason on a never-purged HR row');
+  assert.strictEqual(writes.length, 3, 'THE REGRESSION: the second void rewrote the VoidReason on a never-purged HR row');
   assert.strictEqual(audits.length, 1, 'and wrote a second CoachingVoid audit row');
   assert.ok(/r\.alreadyVoid \? 'Already voided/.test(extractFunction('train/script_coaching.html', 'coachVoid_')), 'the manager is told the first reason stands');
 });
@@ -54092,7 +54093,9 @@ const QA1_SERVER_FNS = ['qaChunkRange_', 'qaRowRuns_', 'qaRowsForFiles_', 'qaWan
   // 28post X4
   'qaUploadNotWhole_', 'qaRestoreRefusal_', 'qaRestoreFinish_', 'qaAudioEndByReview_',
   // 28post X5
-  'qaUploadPieceRead_', 'qaUploadDamage_', 'qaUploadMsgKey_', 'qaUploadSwap_'];
+  'qaUploadPieceRead_', 'qaUploadDamage_', 'qaUploadMsgKey_', 'qaUploadSwap_',
+  // 28post Batch D — the halves shared with the coaching recordings
+  'audioPartPut_', 'audioIsWebm_', 'audioKeepSetting_', 'audioLastDay_', 'audioPartRowsForget_', 'audioCleanupRun_', 'audioCleanupOutcome_'];
 /** The upload endpoints in a sandbox with a fake QA spreadsheet and a fake
  *  mailbox. Pieces are SIX bytes here (the real size is 3 MB) so a 16-byte
  *  "recording" is three pieces. `o`: manager, gmailCode, appendThrows, roster,
@@ -54120,7 +54123,7 @@ function qa1Ctx_(o) {
       insertRowAfter: () => log.push('grow:' + name),
       deleteRows: (start, count) => { log.push('delete:' + name + ':' + start + '+' + count); rows.splice(start - 1, count); } };
   };
-  const ctx = c23ConstCtx_(['QA_UPLOAD_ID_PREFIX', 'QA_UPLOAD_PARTS_TAB', 'QA_UPLOAD_PARTS_HEADERS', 'QAU', 'QA_UPLOAD_PARTS_TEXT_IDX', 'QA_UPLOAD_LABEL',
+  const ctx = c23ConstCtx_(['QA_UPLOAD_ID_PREFIX', 'QA_UPLOAD_PARTS_TAB', 'QA_UPLOAD_PARTS_HEADERS', 'QAU', 'QA_UPLOAD_PARTS_TEXT_IDX', 'QA_UPLOAD_LABEL', 'QA_AUDIO_STORE',
     'QA_UPLOAD_NAME_MAX', 'QA_UPLOAD_ROSTER_CACHE_SEC', 'QA_RECORDINGS_HEADERS', 'QAR', 'QA_RECORDINGS_TEXT_IDX', 'QA_ROW_RUN_GAP',
     // 26post QA-R2
     'QA_UPLOAD_ABANDON_DAYS', 'QA_AUDIO_CLEAN_MAX_MSGS', 'QA_AUDIO_CLEAN_MAX_MS', 'NIGHTLY_PURGES_HOUR', 'QA_AUDIO_EXPIRED_REASON', 'QA_BULK_AGENT_MAX', 'QA_ATTRIB_CACHE_SEC',
@@ -54134,7 +54137,7 @@ function qa1Ctx_(o) {
   const rec = mkSheet('QaRecordings', vm.runInContext('QA_RECORDINGS_HEADERS', ctx)), parts = mkSheet('QaUploadParts', vm.runInContext('QA_UPLOAD_PARTS_HEADERS', ctx));
   const mailbox = {}; let seq = 0; const cache = {};
   Object.assign(ctx, {
-    log, rec, parts, mailbox,
+    log, rec, parts, mailbox, mkSheet,
     getEmployeeInfo_: () => (o.me || (o.manager === false ? { email: 'rep@x.test', isManager: false, id: 'E-7', name: 'Rep Person' } : { email: 'Mgr@X.test', isManager: true, id: 'E-9', name: 'Mgr Person' })),
     // 26post QA-R2
     canSeeQa_: (e) => o.qa !== false && !!e, sheetSafe_: (v) => v, sheetText_: (v) => v, sheetTextRows_: (r) => r,
@@ -61023,7 +61026,7 @@ test('FO-26-18 (driven): a piece the mailbox stored but would not label says so 
   assert.strictEqual(ok.r.labelNote, '');
   assert.ok(bad.r.id && bad.c.mailbox[bad.r.id], 'the audio is in the mailbox');
   assert.strictEqual(bad.r.labelNote, 'Label limit reached');
-  const part = stripJsComments_(extractRawFunction('Code.js', 'qaUploadPart'));
+  const part = stripJsComments_(extractRawFunction('Code.js', 'audioPartPut_'));   // 28post Batch D: shared with coaching
   assert.ok(/return put\.labelNote \? \{ success: true, labelNote: put\.labelNote \} : \{ success: true \};/.test(part) && /msgId = put\.id;/.test(part));
   const p = qa6Page_(['qaUploadUnlabelledHtml_']); p.esc = (x) => String(x).replace(/</g, '&lt;');
   assert.strictEqual(p.qaUploadUnlabelledHtml_([{ name: 'a' }]), '');
@@ -61341,7 +61344,7 @@ test('Cycle 28 F50 (driven): audio that cannot be played names the route that wo
   const again = hJ(c.qaUploadBegin({ name: QA1_NAME, size: QA1_MP3.length }));
   assert.ok(again.success && !again.duplicate && again.fileId !== fid && again.parts === 3 && again.have.length === 0, JSON.stringify(again));
   // The upload's own "drop the file again to finish it" is about an UNFINISHED upload, which does resume — it is left as it was.
-  assert.ok(/did not arrive — drop the file again to finish it\./.test(extractRawFunction('Code.js', 'qaUploadNotWhole_')));
+  assert.ok(/did not arrive — ' \+ again \+ ' to finish it\./.test(extractRawFunction('Code.js', 'qaUploadNotWhole_')) && /const QA_AUDIO_STORE = \{[^\n]*again: 'drop the file again'/.test(serverSource()));
 });
 
 console.log('\nCycle 28 Batch 7 — Access, PHI edges and intake state');
@@ -62623,8 +62626,12 @@ test('F66(a): the stash net sees ENDPOINT writes — the gate test called real s
 
 test('F66(b): the caller-before-lock net covers EVERY public lock-taker — the F58 set was only those gated by getEmployeeInfo_, so the ten jobs and two repairs behind assertManagerCaller_ and the token-gated form submit were outside it — and a signed-in NON-manager is driven too, not only "nobody signed in" (derived + driven)', () => {
   const fnDecls = serverDecls().decls;
-  const locked = serverCallersOf('waitLock').filter((n) => !/_$/.test(n) && (fnDecls.get(n) || {}).kind === 'function' &&
-    /getScriptLock\(/.test(extractRawFunction('Code.js', n)));
+  // 28post Batch D: the recordings' two shared halves take the lock FOR their callers, so a caller of one is a lock-taker too.
+  const HALVES = ['audioPartPut_', 'audioCleanupRun_'];
+  HALVES.forEach((h) => assert.ok(/getScriptLock\(\)/.test(extractRawFunction('Code.js', h)), h + ' still takes the lock'));
+  const pub = (n) => !/_$/.test(n) && (fnDecls.get(n) || {}).kind === 'function';
+  const locked = [...new Set(serverCallersOf('waitLock').filter((n) => pub(n) && /getScriptLock\(/.test(extractRawFunction('Code.js', n))).concat(...HALVES.map((h) => serverCallersOf(h).filter(pub))))];
+  ['qaUploadPart', 'coachAudioPart', 'removeExpiredQaAudio', 'removeExpiredCoachingAudio'].forEach((n) => assert.ok(locked.indexOf(n) >= 0, n));
   const byEmp = new Set(serverCallersOf('getEmployeeInfo_'));
   const byMgr = new Set(serverCallersOf('assertManagerCaller_'));
   const TOKEN = { submitFormByToken: 'the form token is the credential (g101): its shape, then the unlocked token read, before the lock' };
@@ -62633,7 +62640,7 @@ test('F66(b): the caller-before-lock net covers EVERY public lock-taker — the 
   const mgr = locked.filter((n) => !byEmp.has(n) && byMgr.has(n));
   assert.ok(mgr.length >= 12 && mgr.indexOf('purgeExpiredFormData') >= 0 && mgr.indexOf('repairTimesheetTimezone') >= 0, 'the assertManagerCaller_ set: ' + mgr.join(', '));
   // Order: the assertion is the first thing, before any lock.
-  const late = mgr.filter((n) => { const b = stripJsComments_(extractRawFunction('Code.js', n)); return b.indexOf('assertManagerCaller_(') > b.indexOf('waitLock('); });
+  const late = mgr.filter((n) => { const b = stripJsComments_(extractRawFunction('Code.js', n)); return b.indexOf('assertManagerCaller_(') > Math.min(...['waitLock('].concat(HALVES.map((h) => h + '(')).map((x) => b.indexOf(x)).filter((i) => i >= 0)); });
   assert.deepStrictEqual(late, [], 'these took the lock before asserting the caller');
   // Driven: nobody signed in, and a signed-in rep — each throws the manager refusal, never reaching the lock or the job.
   const drive = (n, email) => {
@@ -64697,7 +64704,7 @@ test('28post B8: createCoaching reads the handbook BEFORE the lock and only when
   assert.deepStrictEqual(t.log.order, ['handbook', 'lock', 'row', 'unlock'], 'read before the lock (g17)');
   assert.strictEqual(t.log.rows[0].length, t.c.COACH_HEADERS.length);
   assert.deepStrictEqual(JSON.parse(t.log.rows[0][t.c.CO.HANDBOOK]), [{ id: 'man-10-19', anchor: '10.19.3', title: '10.19.3 Processing a payment' }]);
-  assert.ok(t.log.idx.indexOf(t.c.CO.HANDBOOK) >= 0 && t.c.CO.HANDBOOK === t.c.COACH_HEADERS.length - 1, 'a text cell, the last column');
+  assert.ok(t.log.idx.indexOf(t.c.CO.HANDBOOK) >= 0 && t.c.COACH_HEADERS[t.c.CO.HANDBOOK] === 'HandbookJson', 'a text cell, in its own column');
   assert.ok(/handbookSections=1/.test(t.log.audit.join()) && !/man-10|Processing/.test(t.log.audit.join()), t.log.audit.join());
   t = run('minor', {});
   assert.deepStrictEqual([t.r.success, t.log.order, t.log.rows[0][t.c.CO.HANDBOOK]], [true, ['lock', 'row', 'unlock'], ''], 'nothing picked: the handbook is not read, the cell stays blank');
@@ -64913,9 +64920,9 @@ test('28post B9: a review badge is given with PRAISE only, after the praise is o
   // The void.
   const voidIt = (item, rows, unreadable) => {
     const st = b9Store_(rows), sets = [];
-    const c = b9Ctx_(Object.assign(st.env, { COACH_TAB: 'Coaching', COACH_HEADERS: [], CO: { STATUS: 0, VOID_REASON: 1 }, getEmployeeInfo_: () => ({ id: 'M1', email: 'm@x', isManager: true }),
+    const c = b9Ctx_(Object.assign(st.env, { COACH_TAB: 'Coaching', COACH_HEADERS: [], CO: { STATUS: 0, VOID_REASON: 1, VOIDED_MS: 2 }, getEmployeeInfo_: () => ({ id: 'M1', email: 'm@x', isManager: true }),
       LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, findCoachingRow_: () => ({ rowIdx: 2, item }), coachCanManagerSee_: () => true, sheetSafe_: (v) => v, sheetText_: (v) => v,
-      getOrCreateEmpDocSheet_: () => ({ getRange: () => ({ setValue: (v) => sets.push(v), setNumberFormat() { return this; } }) }), writeAuditLog_() {}, pendingTasksBust_() {} }));
+      getOrCreateEmpDocSheet_: () => ({ getRange: (r, col) => ({ setValue: (v) => { if (col !== 3) sets.push(v); }, setNumberFormat() { return this; } }) }), writeAuditLog_() {}, pendingTasksBust_() {} }));
     if (unreadable) c.getAdpSS_ = () => { throw new Error('no sheet'); };
     vm.runInContext(extractRawFunction('Code.js', 'voidCoaching'), c);
     return { r: b9J_(c.voidCoaching('cid', '')), sets, st };
@@ -66050,6 +66057,220 @@ test('FO-28-23 + FO-28-24: Team Punches draws no activity flag on a weekend or a
   assert.strictEqual(sb.tcalActNoteHtml_('2026-12-21'), 'No activity log for this day, so there is no app activity to show or check.');
   assert.ok(/title="No activity log for this day"/.test(sb.tcalActCellHtml_('P1', '2026-12-21')));
   assert.ok(/App activity is clicks and keystrokes/.test(sb.tcalActNoteHtml_('2026-12-22')) && /No app activity recorded/.test(sb.tcalActCellHtml_('P1', '2026-12-22')), 'a day the log holds is as before');
+});
+
+console.log('\n28post Batch D — an optional call recording on a coaching item');
+
+/** The QA store's harness with a Coaching tab and its own ledger beside it. o.items: rows as { header: value }. */
+function bdCtx_(o) {
+  o = o || {};
+  const c = qa1Ctx_(o);
+  const code = serverSource().split('\n');
+  const take = (n) => { let i = code.findIndex((l) => l.indexOf('const ' + n + ' = ') === 0); assert.ok(i >= 0, n + ' declared'); let t = ''; for (;; i++) { t += code[i] + '\n'; if (/;\s*(\/\/.*)?$/.test(code[i])) break; } vm.runInContext(t.replace(/^const /, 'var '), c, { filename: 'BD#' + n }); };
+  ['KB_MANUAL_ID_RE', 'COACH_HANDBOOK_MAX', 'COACH_TAB', 'COACH_HEADERS', 'CO', 'COACH_TEXT_IDX', 'COACH_IMAGE_KEY_RE', 'COACH_AUDIO_TAB', 'COACH_AUDIO_ID_PREFIX', 'COACH_AUDIO_KEY_RE', 'COACH_AUDIO_LABEL',
+    'COACH_AUDIO_VOID_DAYS', 'COACH_AUDIO_ATTACH_MS', 'COACH_AUDIO_CLEAN_MAX_MSGS', 'COACH_AUDIO_CLEAN_MAX_MS', 'COACH_AUDIO_STORE'].forEach(take);
+  const coach = c.mkSheet('Coaching', c.COACH_HEADERS.slice()), ledger = c.mkSheet('CoachingAudioParts', vm.runInContext('QA_UPLOAD_PARTS_HEADERS.slice()', c));
+  (o.items || []).forEach((it) => coach._rows.push(c.COACH_HEADERS.map((h) => (it[h] === undefined ? '' : it[h]))));
+  const tabs = { Coaching: coach, CoachingAudioParts: ledger };
+  let me = o.me || { id: 'M1', email: 'mgr@x.test', isManager: true, name: 'Mgr' };
+  let now = 1795700000000;
+  c.Date.now = () => now;
+  c.CONFIG.COACH_AUDIO_KEEP_DAYS = 90;
+  Object.assign(c, { coach, ledger, tabs, as: (e) => { me = e; }, at: (ms) => { now = ms; }, getEmployeeInfo_: () => me,
+    hrDocsConfigured_: () => o.noHr !== true, getHrDocsSS_: () => ({ getSpreadsheetTimeZone: () => 'UTC', getSheetByName: (n) => tabs[n] || null }), getOrCreateEmpDocSheet_: (n) => tabs[n],
+    trainCellTs_: (v) => String(v || ''), trainCellDate_: (v) => String(v || ''),
+    coachValidate_: (p) => ({ ok: true, item: { empId: 'E1', severity: p.severity || 'minor', whatHappened: 'w', whatShould: '', patientTRX: '', noteId: '', followUpAt: '', noteDate: '', qaFileId: '' } }),
+    lookupEmployeeById_: (id) => ({ id, name: 'Amy', managerEmail: 'boss@x.test' }), fmtDate_: () => new Date(now).toISOString().slice(0, 10), fmtTime_: () => new Date(now).toISOString().slice(11, 19), pendingTasksBust_() {}, notifyRepOfCoaching_: () => true,
+    appendRowsTextSafe_: (sheet, rows, idx) => { if (o.appendThrows) throw new Error('the sheet is full'); c.log.push('append:' + Object.keys(tabs).filter((k) => tabs[k] === sheet)[0]); rows.forEach((r) => sheet._rows.push(r.slice())); } });
+  c.Utilities.formatDate = (d, tz, f) => { const iso = d.toISOString(); return f === 'yyyy-MM-dd H' ? iso.slice(0, 10) + ' ' + Number(iso.slice(11, 13)) : iso.slice(0, 10); };
+  c.Utilities.parseDate = (t) => new Date(t.replace(' ', 'T') + 'Z');
+  ['coachParseTs_', 'coachRowToObj_', 'coachHandbookRead_', 'coachHandbookPick_', 'findCoachingRow_', 'coachCanManagerSee_', 'createCoaching', 'voidCoaching', 'getOrCreateCoachAudioSheet_', 'coachAudioIsId_', 'coachAudioMeta_',
+    'coachAudioBegin', 'coachAudioPart', 'coachAudioReady_', 'coachAudioNamed_', 'coachAudioKeepDays_', 'coachAudioEnd_', 'coachAudioView_', 'getCoachingAudioChunk', 'coachAudioCleanupPlan_', 'removeExpiredCoachingAudio', 'coachAudioStampRemoved_']
+    .forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), c, { filename: 'BD#' + n }));
+  return c;
+}
+const BD_WEBM = Buffer.concat([Buffer.from([0x1A, 0x45, 0xDF, 0xA3]), Buffer.from('0123456789ab')]);   // 16 bytes — three pieces
+/** Send a recording's pieces (all but `skip`); returns its id. */
+function bdSend_(c, buf, skip) {
+  const b = hJ(c.coachAudioBegin({ size: buf.length }));
+  assert.ok(b.success, JSON.stringify(b));
+  for (let i = 0; i < b.parts; i++) if ((skip || []).indexOf(i) < 0) { const r = hJ(c.coachAudioPart({ size: buf.length, fileId: b.fileId }, i, qa1Piece_(buf, i))); assert.ok(r.success, JSON.stringify(r)); }
+  return b.fileId;
+}
+const bdPlay_ = (c, id) => { let out = [], n = 1; for (let i = 0; i < n; i++) { const r = hJ(c.getCoachingAudioChunk(id, i)); if (!r.success) return r; n = r.chunks; out.push(Buffer.from(r.b64, 'base64')); } return Buffer.concat(out); };
+
+test('28post BD: a recording is sent whole before the item that names it, and plays back byte for byte; the item, the audit row and the ledger carry no file name (driven)', () => {
+  const c = bdCtx_();
+  const id = bdSend_(c, QA1_MP3);
+  assert.ok(/^cau-[a-f0-9]{32}$/.test(id), id);
+  assert.strictEqual(c.coach._rows.length, 1, 'nothing is on the record while the pieces are sent');
+  assert.deepStrictEqual(c.ledger._rows.slice(1).map((r) => [r[0], r[1], r[2], r[4], r[7]]), [[id, 0, 3, 6, ''], [id, 1, 3, 6, ''], [id, 2, 3, 4, '']], 'the Name column stays blank');
+  assert.strictEqual(c.parts._rows.length, 1, 'QA\'s own ledger is never written');
+  Object.values(c.mailbox).forEach((m) => assert.ok(/Subject: Coaching recording cau-/.test(m.raw) && !/for QA review/.test(m.raw), m.raw.slice(0, 200)));
+  c.log.length = 0;
+  const r = hJ(c.createCoaching({ audio: { id, size: 16, name: '+15550100123.mp3' } }));
+  assert.ok(r.success, JSON.stringify(r));
+  const row = c.coach._rows[1], cid = row[c.CO.COACH_ID];
+  assert.strictEqual(row.length, c.COACH_HEADERS.length);
+  assert.deepStrictEqual([row[c.CO.AUDIO_KEY], row[c.CO.AUDIO_REMOVED_MS], row[c.CO.VOIDED_MS]], [id, '', '']);
+  assert.ok(c.log.indexOf('read:CoachingAudioParts') < c.log.indexOf('lock'), 'whether it is whole is asked before the lock (g17)');
+  const audit = c.log.filter((x) => x.indexOf('audit:') === 0).join();
+  assert.ok(/; recording=yes/.test(audit) && !/cau-|5550100/.test(audit), audit);
+  assert.ok(bdPlay_(c, cid).equals(QA1_MP3), 'byte for byte');
+  // One recording, one item: a Log pressed again after its answer was lost does not file it twice.
+  assert.ok(/already on a coaching item/.test(c.createCoaching({ audio: { id } }).error) && c.coach._rows.length === 2);
+  // No recording is as before.
+  c.log.length = 0;
+  assert.ok(c.createCoaching({}).success);
+  assert.ok(c.coach._rows[2][c.CO.AUDIO_KEY] === '' && c.log.indexOf('read:CoachingAudioParts') < 0 && !/recording/.test(c.log.join()), 'and its ledger is not read');
+});
+
+test('28post BD: an item never names a recording that is not whole, was never sent, or was sent over a day ago; a send picked up again skips the pieces already stored (driven)', () => {
+  const c = bdCtx_();
+  const id = bdSend_(c, QA1_MP3, [1]);
+  const no = (a, re) => { const r = c.createCoaching({ audio: a }); assert.ok(!r.success && re.test(r.error), r.error); assert.strictEqual(c.coach._rows.length, 1, 'nothing is logged'); };
+  no({ id }, /piece 2|did not arrive/); no({ id }, /press Log again/);
+  no({ id: 'cau-' + 'f'.repeat(32) }, /was not sent/); no({ id: 'upl-' + 'f'.repeat(32) }, /was not sent/); no({}, /was not sent/);
+  const again = hJ(c.coachAudioBegin({ size: 16, fileId: id }));
+  assert.deepStrictEqual([again.fileId, again.have], [id, [0, 2]], 'the same upload, with what is stored');
+  assert.notStrictEqual(c.coachAudioBegin({ size: 17, fileId: id }).fileId, id, 'another file is another upload');
+  assert.ok(c.coachAudioPart({ size: 16, fileId: id }, 1, qa1Piece_(QA1_MP3, 1)).success);
+  const t = c.Date.now();
+  c.at(t + 86400001);
+  no({ id }, /over a day ago/);
+  c.at(t + 86000000);
+  assert.ok(c.createCoaching({ audio: { id } }).success, 'within the day');
+  assert.ok(c.COACH_AUDIO_ATTACH_MS < vm.runInContext('QA_UPLOAD_ABANDON_DAYS', c) * 86400000, 'the clean-up can never take one an item may still name');
+});
+
+test('28post BD: WebM is taken for coaching and not for QA; any other file is refused by its first bytes, before it is stored; only a manager sends (driven)', () => {
+  let c = bdCtx_();
+  bdSend_(c, BD_WEBM);
+  assert.strictEqual(c.ledger._rows[1][5], 'audio/webm');
+  const q = c.qaUploadBegin({ name: 'a.webm', size: 16 });
+  assert.ok(/MP3, WAV, M4A or OGG\)/.test(c.qaUploadPart({ name: 'a.webm', size: 16, fileId: q.fileId }, 0, qa1Piece_(BD_WEBM, 0)).error), 'QA is as it was');
+  const b = c.coachAudioBegin({ size: 16 }), n = Object.keys(c.mailbox).length;
+  const r = c.coachAudioPart({ size: 16, fileId: b.fileId }, 0, qa1Piece_(Buffer.from('%PDF-1.4 abcdefg'), 0));
+  assert.ok(/MP3, WAV, M4A, OGG or WebM/.test(r.error) && r.notAudio === true && Object.keys(c.mailbox).length === n);
+  assert.ok(/over the/.test(c.coachAudioBegin({ size: 41 }).error) && /empty/.test(c.coachAudioBegin({ size: 0 }).error) && /not started here/.test(c.coachAudioPart({ size: 5, fileId: 'upl-' + 'a'.repeat(32) }, 0, 'AAAA').error));
+  c = bdCtx_({ me: { id: 'E1', email: 'amy@x.test', isManager: false } });
+  [c.coachAudioBegin({ size: 16 }), c.coachAudioPart({ size: 16, fileId: 'cau-' + 'a'.repeat(32) }, 0, 'AAAA')].forEach((x) => assert.strictEqual(x.error, 'Manager access required.'));
+  assert.deepStrictEqual(Array.from(c.log), [], 'a refused caller reads and writes nothing');
+  // The page's own check agrees with the server's.
+  const sb = buildSandbox([]); loadFunction(sb, 'qa/script_qa.html', 'qaAudioKindOf_'); loadFunction(sb, 'train/script_coaching.html', 'coachAudKind_');
+  [BD_WEBM, QA1_MP3, Buffer.from('%PDF-1.4 abcdefg'), Buffer.from([0x1A, 0x45])].forEach((x) => assert.strictEqual(sb.coachAudKind_(new Uint8Array(x)), c.qaUploadAudioKind_(Array.from(x)) || (c.audioIsWebm_(Array.from(x)) ? 'audio/webm' : '')));
+});
+
+test('28post BD: the recording is played by whoever may read the item, asked again on every piece — the rep until it is voided, its managers after; removed, damaged and none are three answers (driven)', () => {
+  const c = bdCtx_();
+  const id = bdSend_(c, QA1_MP3);
+  const cid = c.createCoaching({ audio: { id } }).coachId;
+  const rep = { id: 'E1', email: 'amy@x.test', isManager: false }, boss = { id: 'B1', email: 'boss@x.test', isManager: true };
+  c.as(rep); assert.ok(bdPlay_(c, cid).equals(QA1_MP3), 'the rep');
+  c.as(boss); assert.ok(bdPlay_(c, cid).equals(QA1_MP3), 'their manager');
+  [{ id: 'E2', email: 'other@x.test', isManager: false }, { id: 'B2', email: 'else@x.test', isManager: true }, null].forEach((who) => { c.as(who); assert.ok(/not found|Not authorized/.test(c.getCoachingAudioChunk(cid, 0).error)); });
+  [3, -1, 1.5, 'x'].forEach((i) => { c.as(boss); assert.strictEqual(c.getCoachingAudioChunk(cid, i).error, 'Invalid chunk.'); });
+  c.as(rep); assert.ok(c.getCoachingAudioChunk(cid, 0).success);
+  c.as(boss); assert.ok(c.voidCoaching(cid, 'wrong rep').success);
+  assert.strictEqual(c.coach._rows[1][c.CO.VOIDED_MS], c.Date.now(), 'when it was voided is kept');
+  c.as(rep); assert.ok(/not found/.test(c.getCoachingAudioChunk(cid, 1).error), 'the next piece is refused');
+  c.as(boss); assert.ok(bdPlay_(c, cid).equals(QA1_MP3), 'a manager still can');
+  const second = Object.keys(c.mailbox)[1], keep = c.mailbox[second]; delete c.mailbox[second];
+  assert.ok(/piece 2 of 3/.test(c.getCoachingAudioChunk(cid, 1).error) && /the coaching item itself is kept/.test(c.getCoachingAudioChunk(cid, 1).error));
+  c.mailbox[second] = keep;
+  c.coach._rows[1][c.CO.AUDIO_REMOVED_MS] = 1795600000000;
+  assert.ok(/removed on 2026-11-25 by the nightly clean-up/.test(c.getCoachingAudioChunk(cid, 0).error));
+  c.coach._rows[1][c.CO.AUDIO_KEY] = '';
+  assert.strictEqual(c.getCoachingAudioChunk(cid, 0).error, 'This item has no recording.');
+});
+
+test('28post BD: when a recording is past its time — 90 days after the acknowledgement, praise after it was logged, 30 after a void, never while unacknowledged; 0 keeps; an unreadable date is kept and counted (driven)', () => {
+  const c = bdCtx_(), D = 86400000, at = Date.UTC(2026, 5, 1, 12, 0, 0), ts = '2026-06-01 12:00:00';
+  const end = (it, keep) => { const e = c.coachAudioEnd_(Object.assign({ status: 'open', severity: 'minor', createdAt: ts, acknowledgedAt: '', voidedMs: 0 }, it), keep === undefined ? 90 : keep); return e === null ? null : (e.unreadable ? 'unreadable' : (e.endMs - at) / D); };
+  assert.strictEqual(end({}), null, 'unacknowledged: never');
+  assert.strictEqual(end({ status: 'acknowledged', acknowledgedAt: ts }), 90);
+  assert.strictEqual(end({ severity: 'praise' }), 90);
+  assert.strictEqual(end({ status: 'void', voidedMs: at }), 30);
+  assert.strictEqual(end({ status: 'void', severity: 'praise', voidedMs: at }), 30, 'voided praise is timed as voided');
+  assert.strictEqual(end({ status: 'void', voidedMs: at }, 10), 10, 'a shorter setting wins');
+  ['acknowledged', 'void', 'open'].forEach((s) => assert.strictEqual(end({ status: s, severity: 'praise', acknowledgedAt: ts, voidedMs: at }, 0), null, '0 keeps'));
+  assert.deepStrictEqual([end({ status: 'acknowledged' }), end({ status: 'void' }), end({ severity: 'praise', createdAt: 'soon' })], ['unreadable', 'unreadable', 'unreadable']);
+  // What the card says is the day the clean-up keeps.
+  const view = (it, keep, now) => c.coachAudioView_(Object.assign({ audioKey: 'cau-' + 'a'.repeat(32), audioRemovedMs: 0, status: 'acknowledged', severity: 'minor', acknowledgedAt: ts, voidedMs: 0 }, it), keep, now);
+  const v = hJ(view({}, 90, at + 80 * D));
+  assert.deepStrictEqual(v, { days: 90, waiting: false, day: '2026-08-30', daysLeft: 10 });
+  const run = (iso) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8), 2, 30);
+  assert.ok(run(v.day) < at + 90 * D && run('2026-08-31') > at + 90 * D, 'the 2am run of that day keeps it, the next one takes it');
+  assert.deepStrictEqual(hJ(view({ status: 'open' }, 90, at)), { days: 90, waiting: true, day: '', daysLeft: null });
+  assert.deepStrictEqual(hJ(view({ status: 'open' }, 0, at)), { days: 0, waiting: false, day: '', daysLeft: null });
+  assert.deepStrictEqual(hJ(view({ audioRemovedMs: at }, 90, at)), { removed: '2026-06-01' });
+  assert.strictEqual(view({ audioKey: '' }, 90, at), null);
+  ['getMyCoaching', 'getCoachingDashboard'].forEach((f) => assert.ok(/c\.audio = coachAudioView_\(c, keepDays, nowMs\);/.test(extractRawFunction('Code.js', f)), f));
+});
+
+test('28post BD: the nightly clean-up takes what is past its time and what nobody logged, outside the lock, and keeps the item with the day; one missing Coaching tab removes nothing and says so (driven)', () => {
+  const D = 86400000;
+  const c = bdCtx_();
+  const now = c.Date.now(), day = (n) => new Date(now - n * D).toISOString().slice(0, 19).replace('T', ' ');
+  const ids = {};
+  const make = (k, set) => { ids[k] = bdSend_(c, QA1_MP3); assert.ok(c.createCoaching({ audio: { id: ids[k] } }).success); const row = c.coach._rows[c.coach._rows.length - 1]; Object.keys(set).forEach((h) => { row[c.COACH_HEADERS.indexOf(h)] = set[h]; }); return row; };
+  c.at(now - 200 * D);
+  const acked = make('acked', { Status: 'acknowledged', AcknowledgedAt: day(91) });
+  const recent = make('recent', { Status: 'acknowledged', AcknowledgedAt: day(89) });
+  const open = make('open', { CreatedAt: day(200) });
+  const gone = make('voided', { Status: 'void', VoidedMs: now - 31 * D });
+  const noDate = make('noDate', { Status: 'void', VoidedMs: '' });
+  c.at(now - 3 * D); ids.left = bdSend_(c, QA1_MP3, [2]);
+  c.at(now - 1 * D); ids.fresh = bdSend_(c, QA1_MP3);
+  c.at(now);
+  assert.strictEqual(Object.keys(c.mailbox).length, 20);
+  c.log.length = 0;
+  c.removeExpiredCoachingAudio();
+  const inLedger = Array.from(new Set(c.ledger._rows.slice(1).map((r) => r[0])));
+  assert.deepStrictEqual(inLedger.sort(), [ids.recent, ids.open, ids.noDate, ids.fresh].sort());
+  assert.strictEqual(Object.keys(c.mailbox).length, 12);
+  assert.deepStrictEqual([acked, gone, recent, open, noDate].map((r) => r[c.CO.AUDIO_REMOVED_MS]), [now, now, '', '', '']);
+  assert.ok(acked[c.CO.WHAT_HAPPENED] === 'w' && acked[c.CO.AUDIO_KEY] === ids.acked && c.coach._rows.length === 6, 'the item is kept');
+  let held = false; c.log.forEach((x) => { if (x === 'lock') held = true; else if (x === 'unlock') held = false; else if (/^mail-delete/.test(x)) assert.ok(!held, 'messages go outside the lock'); else if (/^(delete|write):/.test(x)) assert.ok(held, x + ' under it'); });
+  assert.ok(c.log[0] === 'gate:removeExpiredCoachingAudio' && c.log.indexOf('outcome:CoachingAudioCleanup:ok') >= 0);
+  assert.ok(/audit:CoachingAudioCleanup:keepDays=90; recordings=2; abandonedUploads=1; messages=8; failed=0; left=0; noDate=1$/.test(c.log.filter((x) => /^audit/.test(x)).join()), c.log.filter((x) => /^audit/.test(x)).join());
+  assert.ok(!c.log.some((x) => /QaUploadParts|QaRecordings/.test(x)), 'QA\'s tabs are never touched');
+  // A store that lost its Coaching tab is not a store with no items.
+  delete c.tabs.Coaching; c.at(now + 400 * D);
+  assert.throws(() => c.removeExpiredCoachingAudio(), /Coaching tab is missing/);
+  assert.strictEqual(Object.keys(c.mailbox).length, 12, 'nothing was removed');
+  const none = bdCtx_({ noHr: true }); none.removeExpiredCoachingAudio();
+  assert.deepStrictEqual(Array.from(none.log), ['gate:removeExpiredCoachingAudio', 'outcome:CoachingAudioCleanup:ok']);
+});
+
+test('28post BD: a clean-up keeps what it could not remove — a refused message, another account\'s mailbox, an upload an item named meanwhile — and says so; QA and coaching each name their own (driven)', () => {
+  const D = 86400000;
+  const setUp = (o) => { const c = bdCtx_(o), now = c.Date.now(); c.at(now - 100 * D); const id = bdSend_(c, QA1_MP3); c.createCoaching({ severity: 'praise', audio: { id } }); c.at(now); c.log.length = 0; return { c, id, now }; };
+  let t = setUp({ deleteFails: ['m2'] });
+  t.c.removeExpiredCoachingAudio();
+  assert.ok(t.c.ledger._rows.length === 4 && t.c.coach._rows[1][t.c.CO.AUDIO_REMOVED_MS] === '', 'its rows stay for the next night');
+  assert.ok(/outcome:CoachingAudioCleanup:partial:Stored coaching audio past its time is still in the mailbox: 1 recording could not be removed/.test(t.c.log.join()), t.c.log.join());
+  t = setUp({});
+  t.c.Session = { getEffectiveUser: () => ({ getEmail: () => 'someone@x.test' }) };
+  t.c.removeExpiredCoachingAudio();
+  assert.ok(Object.keys(t.c.mailbox).length === 3 && /not in the mailbox this job runs as/.test(t.c.log.join()));
+  // Named by an item after the plan was made: not abandoned.
+  const c = bdCtx_(), now = c.Date.now(); c.at(now - 5 * D); const id = bdSend_(c, QA1_MP3); c.at(now);
+  const plan = c.coachAudioCleanupPlan_; c.coachAudioCleanupPlan_ = (...a) => { const p = plan(...a); c.coach._rows.push(c.COACH_HEADERS.map((h) => (h === 'AudioKey' ? id : ''))); return p; };
+  c.removeExpiredCoachingAudio();
+  assert.ok(Object.keys(c.mailbox).length === 3 && c.ledger._rows.length === 4);
+  assert.ok(/no Coaching-Recordings label/.test(c.qaMailboxMismatch_([''], 'a@x', false, 'Coaching-Recordings')) && /no QA-Recordings label/.test(c.qaMailboxMismatch_([''], 'a@x', false)));
+});
+
+test('28post BD: what a card says of its recording\'s time, for the rep and for a manager (driven)', () => {
+  const sb = buildSandbox([]); sb.coachFmtDate_ = (x) => x; loadFunction(sb, 'train/script_coaching.html', 'coachAudioText_');
+  const t = sb.coachAudioText_;
+  assert.strictEqual(t({ days: 90, waiting: true }, true), 'The call recording is kept until 90 days after you acknowledge this.');
+  assert.strictEqual(t({ days: 1, waiting: true }, false), 'The call recording is kept until 1 day after it is acknowledged.');
+  assert.strictEqual(t({ days: 90, day: '2027-01-09', daysLeft: 1 }), 'Call recording kept until 2027-01-09 (1 day left).');
+  assert.strictEqual(t({ days: 90, day: '2027-01-09', daysLeft: 0 }), 'The call recording is removed tonight.');
+  assert.strictEqual(t({ removed: '2027-01-09' }), 'The call recording was removed on 2027-01-09. This item is kept.');
+  assert.deepStrictEqual([t(null), t({ days: 0, waiting: false, day: '' })], ['', ''], 'no recording, or kept for good: nothing to say');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

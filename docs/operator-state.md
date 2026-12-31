@@ -2714,6 +2714,29 @@ entry says which it is.
   column itself; there is nothing to set. Never edit a cell in it: one the app
   cannot read shows no sections. A later handbook import does not change it, so
   an old item keeps the section title it was logged with.
+<a id="operator-coaching-recordings-28post"></a>
+- **Call recordings on coaching items — the `CoachingAudioParts` tab, the
+  `Coaching-Recordings` mailbox label and `COACH_AUDIO_KEEP_DAYS` (28post
+  Batch D, 2026-12-30).** **Nothing to set up** where dropping recordings on
+  QA already works: it uses the same Gmail service and the same mailbox, the
+  DEPLOYING account's. **Where things are:** the audio is one message per 3 MB
+  piece under the label **`Coaching-Recordings`** (made on the first upload);
+  `CoachingAudioParts` in the HR store lists which message holds which piece,
+  its Name column left blank on purpose; the `Coaching` tab's last three
+  columns, `AudioKey`, `AudioRemovedMs` and `VoidedMs`, are added by the app.
+  Never delete or move those messages, or edit those cells: a piece that is
+  gone cannot be played, and the app has no way to put a coaching recording
+  back. **How long it is kept:** 90 days after the rep acknowledges the item,
+  90 after praise is logged, 30 after a void, never removed while nobody has
+  acknowledged it. Script Property `COACH_AUDIO_KEEP_DAYS` changes the 90
+  (a shorter number also shortens the 30); 0 keeps every recording. A change
+  applies to recordings already stored, from the next night. The nightly job
+  `removeExpiredCoachingAudio` (row "Coaching recording clean-up" on Admin →
+  System, audit action `CoachingAudioCleanup`, counts only) rides the 2 am
+  purges, so no trigger is added; like QA's, it works only when the triggers
+  were installed by the deploying account. It also removes an upload nobody
+  logged after two days. If it says the Coaching tab is missing, the tab was
+  renamed or deleted: put its name back; nothing was removed.
 <a id="operator-the-activitylog-tab-and-timesheet-column-j"></a>
 <a id="operator-ac1-activity-levels"></a>
 - **Activity levels — ActivityLog's `Counts` and `Kind` columns, ActivitySummary's `Counts` (AC1, operator 2026-11-11).**

@@ -6887,6 +6887,110 @@ test('Batch F DOM: the screenshot — chosen or pasted into the drawer, it goes 
   assert.ok(/The screenshot is not stored/.test(h.$('#coach-img-body').textContent) && !h.$('.coach-img-full'), 'a failed read is said');
 });
 
+// 28post Batch D: a file of `n` bytes whose first ones are an MP3's.
+const bdFile_ = (h, n, type, name) => { const u = new h.window.Uint8Array(n); u.set([0x49, 0x44, 0x33, 4]); return new h.window.File([u], name || '+15550100123-x359.mp3', { type: type || 'audio/mpeg' }); };
+const bdBoot_ = (items, more) => {
+  const h = fBootCoach_(fOO_, items, more);
+  const urls = { made: 0, gone: [] };
+  h.window.URL.createObjectURL = () => 'blob:u' + (++urls.made); h.window.URL.revokeObjectURL = (u) => urls.gone.push(u);
+  h.window.HTMLMediaElement.prototype.pause = () => {};
+  return Object.assign(h, { urls, go: async (n) => { for (let i = 0; i < (n || 30); i++) await tick(); h.flushTimers(); } });
+};
+const bdItem_ = (id, x) => Object.assign({ coachId: id, empId: 'E1', empName: 'Ann Lee', severity: 'minor', status: 'open', whatHappened: 'w', whatShould: '', patientTRX: '', createdAt: '2026-11-01 10:00:00', imageKey: '', ageDays: 1, overdueUnacked: false }, x);
+
+test('28post BD DOM: a recording is chosen, previewed and removed; Log sends it in pieces and only then logs the item with what the form holds NOW; the file\'s name is never sent (driven)', async () => {
+  const order = [], sent = [];
+  const h = bdBoot_([], {
+    coachAudioBegin: (m) => { order.push('begin'); sent.push(m); return { success: true, fileId: 'cau-1', parts: 2, partBytes: 6, have: [] }; },
+    coachAudioPart: (m, i, b) => { order.push('part' + i); sent.push([m, b]); if (i === 0) h.$('#coach-what').value = 'typed while it was sent'; return { success: true }; },
+    createCoaching: (p) => { order.push('create'); sent.push(p); return { success: true, coachId: 'c9' }; } });
+  h.click('#coach-open-drawer');
+  const slot = () => h.$('#coach-aud-slot');
+  assert.ok(/Add recording/.test(slot().textContent) && /MP3, WAV, M4A, OGG or WebM, up to 40 MB/.test(slot().textContent), slot().textContent);
+  h.window.coachAudFile_(new h.window.File(['%PDF-1.4 abcdef'], 'a.mp3', { type: 'audio/mpeg' })); await h.go();
+  assert.ok(!slot().querySelector('audio') && /must be an MP3, WAV, M4A, OGG or WebM file/.test(h.document.body.textContent), 'by its bytes, not its name');
+  h.window.coachAudFile_(bdFile_(h, 10)); await h.go();
+  assert.ok(slot().querySelector('audio') && /x359\.mp3/.test(slot().textContent));
+  h.click('[data-coach-aud-clear]');
+  assert.ok(!slot().querySelector('audio') && h.urls.gone.length === 1, 'removed, and the browser lets go of it');
+  h.window.coachAudFile_(bdFile_(h, 10)); await h.go();
+  h.click('#coach-go');
+  assert.deepStrictEqual(order, [], 'nothing is sent before the form is right');
+  h.$('#coach-emp').value = 'E1'; h.$('#coach-what').value = 'first words';
+  h.click('#coach-go'); await h.go();
+  assert.deepStrictEqual(order, ['begin', 'part0', 'part1', 'create']);
+  assert.strictEqual(sent[3].whatHappened, 'typed while it was sent');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(sent[3].audio)), { id: 'cau-1' });
+  assert.ok(!/5550100123/.test(JSON.stringify(sent)), 'the name can carry the caller\'s number');
+  assert.deepStrictEqual([sent[1][1], sent[2][1]].map((b) => Buffer.from(b, 'base64').length), [6, 4]);
+  assert.ok(!h.$('#coach-compose-overlay.open') && /Coaching logged/.test(h.document.body.textContent));
+});
+
+test('28post BD DOM: a send that fails or is stopped logs nothing and keeps the form, and Log again goes on from where it was; the drawer does not close under a send (driven)', async () => {
+  const asked = []; let created = 0, fail = true, hold = null;
+  const h = bdBoot_([], {
+    coachAudioBegin: (m) => { asked.push('begin:' + (m.fileId || '')); return { success: true, fileId: 'cau-1', parts: 3, partBytes: 4, have: m.fileId ? [0] : [] }; },
+    coachAudioPart: (m, i) => { asked.push(i); if (hold) hold(); return i === 1 && fail ? { success: false, error: 'the mailbox is full' } : { success: true }; },
+    createCoaching: () => { created++; return { success: true }; } });
+  h.click('#coach-open-drawer'); h.window.coachAudFile_(bdFile_(h, 10)); await h.go();
+  h.$('#coach-emp').value = 'E1'; h.$('#coach-what').value = 'kept words';
+  h.click('#coach-go'); await h.go();
+  assert.ok(created === 0 && /nothing was logged: the mailbox is full/.test(h.document.body.textContent));
+  assert.ok(h.$('#coach-what').value === 'kept words' && !h.$('#coach-go').disabled && /Log coaching/.test(h.$('#coach-go').textContent) && h.$('#coach-aud-slot audio'));
+  fail = false; let closed = null, text = '';
+  hold = () => { hold = null; h.read('coachCloseDrawer_')(); closed = !h.$('#coach-compose-overlay.open'); text = h.$('#coach-aud-slot').textContent; h.click('[data-coach-aud-stop]'); };
+  h.click('#coach-go'); await h.go();
+  assert.ok(closed === false && /Sending part 2 of 3/.test(text) && /Press Stop first/.test(h.document.body.textContent), text);
+  assert.ok(created === 0 && /Stopped — nothing was logged/.test(h.document.body.textContent), 'stopped');
+  h.click('#coach-go'); await h.go();
+  assert.strictEqual(created, 1);
+  assert.deepStrictEqual(asked, ['begin:', 0, 1, 'begin:cau-1', 1, 'begin:cau-1', 1, 2], 'the stored piece is not sent again');
+});
+
+test('28post BD DOM: a file dropped on the open drawer is taken — audio as the recording, a picture as the screenshot — and never opened by the browser; an item from a QA review needs none (driven)', async () => {
+  const h = bdBoot_([], {});
+  const drop = (sel, files, type) => { const e = new h.window.Event(type || 'drop', { bubbles: true, cancelable: true }); e.dataTransfer = { types: ['Files'], files }; h.$(sel).dispatchEvent(e); return e.defaultPrevented; };
+  assert.strictEqual(drop('#coach-open-drawer', [bdFile_(h, 10)]), false, 'the drawer is closed: not ours');
+  h.click('#coach-open-drawer');
+  assert.ok(drop('#coach-what', [], 'dragover') && h.$('#coach-aud-slot').classList.contains('over'));
+  assert.ok(drop('#coach-what', [bdFile_(h, 10)])); await h.go();
+  assert.ok(h.$('#coach-aud-slot audio') && !h.$('#coach-aud-slot').classList.contains('over'));
+  const got = []; h.read('coachImgFile_ = function (f) { window.__img = f.type; }');
+  drop('#coach-what', [bdFile_(h, 4, 'image/png')]); assert.strictEqual(h.window.__img, 'image/png');
+  drop('#coach-what', [bdFile_(h, 4), bdFile_(h, 4)]); assert.ok(/Drop one file at a time/.test(h.document.body.textContent));
+  h.read('coachCloseDrawer_')();
+  h.read('coachOpenDrawer_')({ qaFileId: 'q1' });
+  assert.ok(/links to the QA recording/.test(h.$('#coach-aud-slot').textContent) && !h.$('[data-coach-aud-pick]'));
+  h.window.coachAudFile_(bdFile_(h, 10)); await h.go();
+  assert.ok(!h.$('#coach-aud-slot audio'));
+});
+
+test('28post BD DOM: a card plays its recording on demand, praise included — fetched piece by piece, let go of on close, and a late piece of a closed one paints nothing; a card says how long it is kept (driven)', async () => {
+  const asked = []; let ans = (id, i) => ({ success: true, b64: 'AAAA', chunks: 2, chunkIndex: i, mime: 'audio/mpeg' });
+  const held = (x) => Object.assign({ days: 90, waiting: false, day: '', daysLeft: null }, x);
+  const h = bdBoot_([bdItem_('c1', { audio: held({ waiting: true }) }), bdItem_('c2', { severity: 'praise', audio: held({ day: '2026-11-08', daysLeft: 4 }) }), bdItem_('c3', { audio: { removed: '2026-11-01' } }), bdItem_('c4')],
+    { getCoachingAudioChunk: (id, i) => { asked.push(id + i); return ans(id, i); } });
+  const chips = Array.from(h.document.querySelectorAll('[data-coach-aud]')).map((b) => b.getAttribute('data-coach-aud'));
+  assert.deepStrictEqual(chips.sort(), ['c1', 'c2'], 'none on a removed one, or on an item without');
+  const lines = Array.from(h.document.querySelectorAll('.coach-aud-line')).map((x) => [x.textContent.trim(), x.classList.contains('soon')]);
+  assert.strictEqual(lines.length, 3, JSON.stringify(lines));
+  assert.ok(lines.some((l) => /until 90 days after it is acknowledged/.test(l[0]) && !l[1]) && lines.some((l) => /4 days left/.test(l[0]) && l[1]) && lines.some((l) => /was removed on/.test(l[0]) && !l[1]), JSON.stringify(lines));
+  assert.deepStrictEqual(asked, [], 'nothing is fetched until it is asked for');
+  h.click('[data-coach-aud="c2"]'); await h.go();
+  assert.deepStrictEqual(asked, ['c20', 'c21']);
+  assert.ok(h.$('#coach-aud-overlay.open audio').getAttribute('src') === 'blob:u1' && h.$('#coach-aud-overlay [data-qa-speed]'));
+  h.click('[data-coach-aud-close]');
+  assert.ok(!h.$('#coach-aud-overlay.open') && !h.$('#coach-aud-overlay audio') && h.urls.gone.indexOf('blob:u1') >= 0);
+  ans = () => ({ error: 'This recording was removed on Nov 1.', audioRemoved: true });
+  h.click('[data-coach-aud="c1"]'); await h.go();
+  assert.ok(/was removed on Nov 1/.test(h.$('#coach-aud-body').textContent) && !h.$('#coach-aud-body audio'));
+  ans = (id, i) => { if (i === 0) h.read('coachCloseAudio_')(); return { success: true, b64: 'AAAA', chunks: 2, chunkIndex: i, mime: 'audio/mpeg' }; };
+  asked.length = 0;
+  h.click('[data-coach-aud="c1"]'); await h.go();
+  assert.deepStrictEqual(asked, ['c10'], 'closed: the next piece is not asked for');
+  assert.strictEqual(h.urls.made, 1);
+});
+
 // Batch H: a stand-in pdf.js — `pages` pages of 612x792 points, drawing nothing.
 const hFakePdf_ = (h, pages, opts) => {
   const log = { docs: 0 };

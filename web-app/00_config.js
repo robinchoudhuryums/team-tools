@@ -81,6 +81,13 @@ const CONFIG = {
   // QA_AUDIO_KEEP_REVIEWED_DAYS / QA_AUDIO_KEEP_UNREVIEWED_DAYS override.
   QA_AUDIO_KEEP_REVIEWED_DAYS: 30,
   QA_AUDIO_KEEP_UNREVIEWED_DAYS: 90,
+  // 28post Batch D (operator 2026-12-30): how long the call recording on a
+  // coaching item is kept — this many days after the rep acknowledges it
+  // (praise: after it is logged). A voided item's goes COACH_AUDIO_VOID_DAYS
+  // after the void, and one nobody has acknowledged is never removed. The item
+  // itself is kept for ever. 0 = keep every recording. Script Property
+  // COACH_AUDIO_KEEP_DAYS overrides.
+  COACH_AUDIO_KEEP_DAYS: 90,
 
   TIMEZONE:         'Asia/Kolkata',
   MANAGER_TIMEZONE: 'America/Chicago',
@@ -1301,7 +1308,7 @@ const AUTOMATION_AUDIT_ACTIONS = [
   'CallNotesReconcile', 'AdpExportAuto', 'FormDataPurge', 'CallNotesPurge',
   'CallNotesArchive', 'CallNotesArchivePurge', 'TimesheetArchive',
   'PtoAccrualCredit', 'QaReviewPurge', 'DiagnosticsPurge',
-  'QaAudioCleanup', 'DeptRequestAutoClose',
+  'QaAudioCleanup', 'DeptRequestAutoClose', 'CoachingAudioCleanup',
 ];
 const AUTOMATION_SYNCFAIL_WINDOW_DAYS = 30;
 // A1 (cycle 22) — the per-job RUN LEDGER. Liveness used to read only the last
@@ -1343,6 +1350,7 @@ const TRIGGER_RUNS_AS_DEPLOYER = {
   autoAssignSpanishThreadsScheduled: 'Spanish auto-assign reads the Spanish inbox threads in the deploying mailbox',
   sendSpanishEscalationDigest: 'the Spanish escalation digest reads the Spanish inbox threads in the deploying mailbox',
   removeExpiredQaAudio: 'the QA audio clean-up removes recording pieces, which are stored in the deploying mailbox (26post QA-R2)',
+  removeExpiredCoachingAudio: 'the coaching recording clean-up removes recording pieces, which are stored in the deploying mailbox (28post Batch D)',
 };
 // 25post (operator 2026-10-16) — when each liveness check was FIRST WATCHED:
 // {'digest:<key>' | 'job:<action>': ms}. A digest added by a deploy, or a job a
@@ -1454,6 +1462,10 @@ const AUTOMATION_JOB_CHECKS = [
   { action: 'QaAudioCleanup', label: 'QA stored-audio clean-up',
     cadence: 'daily', staleHours: 30,
     enabled: function () { return qaStoreConfigured_(); } },
+  // 28post Batch D: writes its row every night the HR store is configured.
+  { action: 'CoachingAudioCleanup', label: 'coaching recording clean-up',
+    cadence: 'daily', staleHours: 30,
+    enabled: function () { return hrDocsConfigured_(); } },
   // 28post Batch A: writes its row every night the setting is on.
   { action: 'DeptRequestAutoClose', label: 'closing Dept Requests nobody answered',
     cadence: 'daily', staleHours: 30,
@@ -1879,7 +1891,7 @@ const PTO_ACCRUAL_LEDGER_KEEP_MONTHS = 12;
 const TRIGGER_GROUPS = {
   runHourlyJobs:    ['sendCallNotesEodDigest', 'scanDeptRequestReplies', 'sendPayWeekReminders', 'warmCdrMetricsCache', 'awardTeamBadges', 'autoAssignSpanishThreadsScheduled'],   // 22post D: the reply scan rides hourly (count-neutral); P1: the pay-week reminder too; PF1: the call-data read-ahead; 28post Batch 9: the badges, after it, on the windows it read
   runWeeklyDigests: ['sendCallNotesWeeklyDigests', 'sendCoachingRecapDigest'],
-  runNightlyPurges: ['purgeOldDiagnostics', 'purgeOldQaReviews', 'purgeExpiredFormData', 'closeExpiredDeptRequests', 'removeExpiredQaAudio', 'purgeArchivedCallNotes'],   // QA-R2: the audio clean-up stops itself on a clock, so it rides BEFORE the cross-rep walk, which stays last
+  runNightlyPurges: ['purgeOldDiagnostics', 'purgeOldQaReviews', 'purgeExpiredFormData', 'closeExpiredDeptRequests', 'removeExpiredQaAudio', 'removeExpiredCoachingAudio', 'purgeArchivedCallNotes'],   // QA-R2, Batch D: the audio clean-ups stop themselves on a clock, so they ride BEFORE the cross-rep walk, which stays last
   // 8am manager-tz. checkOpenPunches STAMPS and sendAutomationHealthDigest
   // (9am) reads that stamp, so an open punch reaches a manager by email the
   // same morning without this group sending mail of its own — the hour gap is
@@ -1907,6 +1919,7 @@ const TRIGGER_HANDLER_JOB_KEYS = {
   purgeOldQaReviews:                 'QaReviewPurge',
   closeExpiredDeptRequests:          'DeptRequestAutoClose',   // 28post Batch A
   removeExpiredQaAudio:              'QaAudioCleanup',   // 26post QA-R2
+  removeExpiredCoachingAudio:        'CoachingAudioCleanup',   // 28post Batch D
   purgeExpiredFormData:              'FormDataPurge',
   purgeArchivedCallNotes:            'CallNotesArchivePurge',
   checkOpenPunches:                  'OpenPunchCheck',
@@ -3607,8 +3620,13 @@ const COACH_TAB = 'Coaching';
 // coaching point: [{id, anchor, title}], the title as the handbook gave it when
 // the item was logged. Written only by the server's own look-up
 // (coachHandbookPick_), read through coachHandbookRead_.
-const COACH_HEADERS = ['CoachId','EmpId','EmpName','PatientTRX','Severity','WhatHappened','WhatShould','NoteId','Status','CreatedBy','CreatedAt','AcknowledgedAt','AckBy','VoidReason','RepResponse','FollowUpAt','NudgedAt','NoteDate','QaFileId','ImageKey','HandbookJson'];
-const CO = { COACH_ID:0, EMP_ID:1, EMP_NAME:2, PATIENT_TRX:3, SEVERITY:4, WHAT_HAPPENED:5, WHAT_SHOULD:6, NOTE_ID:7, STATUS:8, CREATED_BY:9, CREATED_AT:10, ACK_AT:11, ACK_BY:12, VOID_REASON:13, REP_RESPONSE:14, FOLLOW_UP_AT:15, NUDGED_AT:16, NOTE_DATE:17, QA_FILE_ID:18, IMAGE_KEY:19, HANDBOOK:20 };
+// 28post Batch D (operator 2026-12-30): THREE more, the same back-compat —
+// AudioKey, the item's call recording (its id in the CoachingAudioParts tab;
+// blank for none); AudioRemovedMs, when the nightly clean-up removed it; and
+// VoidedMs, when the item was voided, which a voided item's recording is timed
+// from (blank on an item voided before the column existed).
+const COACH_HEADERS = ['CoachId','EmpId','EmpName','PatientTRX','Severity','WhatHappened','WhatShould','NoteId','Status','CreatedBy','CreatedAt','AcknowledgedAt','AckBy','VoidReason','RepResponse','FollowUpAt','NudgedAt','NoteDate','QaFileId','ImageKey','HandbookJson','AudioKey','AudioRemovedMs','VoidedMs'];
+const CO = { COACH_ID:0, EMP_ID:1, EMP_NAME:2, PATIENT_TRX:3, SEVERITY:4, WHAT_HAPPENED:5, WHAT_SHOULD:6, NOTE_ID:7, STATUS:8, CREATED_BY:9, CREATED_AT:10, ACK_AT:11, ACK_BY:12, VOID_REASON:13, REP_RESPONSE:14, FOLLOW_UP_AT:15, NUDGED_AT:16, NOTE_DATE:17, QA_FILE_ID:18, IMAGE_KEY:19, HANDBOOK:20, AUDIO_KEY:21, AUDIO_REMOVED_MS:22, VOIDED_MS:23 };
 // HR-1 (cycle 23) — the coaching free text is written into '@' cells (a TRX
 // "0012" lost its zeros, a "3/4" became a Date).
 const COACH_TEXT_IDX = [CO.PATIENT_TRX, CO.WHAT_HAPPENED, CO.WHAT_SHOULD, CO.VOID_REASON, CO.REP_RESPONSE, CO.HANDBOOK];
@@ -3649,6 +3667,28 @@ const COACH_SETTINGS_HEADERS = ['ManagerEmail','CadenceDays','UpdatedAt'];
 const COACH_SETTINGS_TEXT_IDX = [0, 2];
 const COACH_IMAGES_TAB = 'CoachingImages';
 const COACH_IMAGE_KEY_RE = /^coachimg-[a-f0-9]{24}$/;
+// ── 28post Batch D (operator 2026-12-30): the call recording on a coaching item.
+// Stored exactly as a recording dropped on QA is — pieces of
+// QA_AUDIO_CHUNK_BYTES, each a message in the deploying account's mailbox — by
+// the SAME functions (audioPartPut_, qaUploadPieceRead_, audioCleanupRun_), but
+// under its own label and its own ledger tab in the HR store, so QA's clean-up
+// never sees it. The ledger has the QaUploadParts columns with Name left BLANK:
+// the file's own name can carry the caller's number, and is never sent here.
+const COACH_AUDIO_TAB = 'CoachingAudioParts';
+const COACH_AUDIO_ID_PREFIX = 'cau-';
+const COACH_AUDIO_KEY_RE = /^cau-[a-f0-9]{32}$/;
+const COACH_AUDIO_LABEL = 'Coaching-Recordings';
+const COACH_AUDIO_VOID_DAYS = 30;      // a voided item's recording goes this long after the void (sooner when the setting is shorter)
+// An item may only name an upload finished within this time: the nightly
+// clean-up takes an upload no item names after QA_UPLOAD_ABANDON_DAYS, and the
+// day between the two means it can never take one an item is just naming.
+const COACH_AUDIO_ATTACH_MS = 86400000;
+const COACH_AUDIO_CLEAN_MAX_MSGS = 150;   // one nightly run; it shares its execution with the other purges
+const COACH_AUDIO_CLEAN_MAX_MS = 45000;
+/** Whose recordings a stored piece belongs to: the mailbox label, the words in
+ *  the message, the audio taken, and what a person does to send a file again. */
+const COACH_AUDIO_STORE = { label: COACH_AUDIO_LABEL, subject: 'Coaching recording', webm: true, types: 'MP3, WAV, M4A, OGG or WebM', again: 'press Log again',
+  body: 'A call recording stored by Team Tools with a coaching item. Do not delete or move it: the Coaching tab plays it from here.' };
 const QA_RECORDINGS_TAB = 'QaRecordings';
 /** The Script Property naming the Drive folder QA recordings are dropped into —
  *  ONE name, read by qaFolderId_ and probed by Admin → System's Drive line (DRV-1). */
@@ -3804,6 +3844,9 @@ const QA_UPLOAD_PARTS_HEADERS = ['FileId', 'Part', 'Parts', 'MsgId', 'Bytes', 'M
 const QAU = { FILE_ID: 0, PART: 1, PARTS: 2, MSG_ID: 3, BYTES: 4, MIME: 5, ADDED_MS: 6, NAME: 7, SIZE: 8, BY: 9, BOX: 10 };
 const QA_UPLOAD_PARTS_TEXT_IDX = [QAU.FILE_ID, QAU.MSG_ID, QAU.MIME, QAU.NAME, QAU.BY, QAU.BOX];
 const QA_UPLOAD_LABEL = 'QA-Recordings';
+// Whose recordings a stored piece belongs to — see COACH_AUDIO_STORE.
+const QA_AUDIO_STORE = { label: QA_UPLOAD_LABEL, subject: 'QA recording', webm: false, types: 'MP3, WAV, M4A or OGG', again: 'drop the file again',
+  body: 'A call recording stored by Team Tools for QA review. Do not delete or move it: the QA module plays it from here.' };
 const QA_UPLOAD_NAME_MAX = 240;
 // How long the extension → name index (from the CDR roster tab) is kept.
 const QA_UPLOAD_ROSTER_CACHE_SEC = 600;

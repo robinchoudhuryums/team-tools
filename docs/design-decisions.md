@@ -8935,6 +8935,45 @@ pick them up without re-deriving the context.
     request open, so a retry works.
   - **A card reading goes on when the form is only redrawn.** Leaving Intake and
     coming back used to drop it. It stops when the images change, and says so.
+- <a id="p28-bd"></a>**28post Batch D: a coaching item can carry one call recording — sent whole before the item is logged, played by whoever may read the item, removed after a time (operator 2026-12-30).**
+  - **The pieces are QA's, the ledger is not.** A recording is up to 40 MB, Drive
+    is closed to Apps Script here and a sheet holds about 4 MB, so it is stored as
+    QA's dropped-in recordings are: 3 MB pieces, each a message in the deploying
+    account's mailbox. The same functions store, read and remove both
+    (`audioPartPut_`, `qaUploadPieceRead_`, `audioCleanupRun_`), told whose they
+    are by a small descriptor (`QA_AUDIO_STORE`, `COACH_AUDIO_STORE`). The label
+    (`Coaching-Recordings`) and the ledger tab (`CoachingAudioParts`, HR store)
+    are coaching's own, so QA's clean-up cannot take a coaching recording for an
+    upload nobody finished.
+  - **The recording goes first, the item last.** Log sends the pieces, then logs
+    the item, and the server refuses to name a recording that is not whole. An
+    item therefore never points at half a call. A failed or stopped send logs
+    nothing and keeps everything typed; pressing Log again sends only what is
+    missing. The form stays open to edit meanwhile, so what is logged is read
+    from it when the sending is done.
+  - **An upload can be named for a day, and is cleaned up after two.** With the
+    same limit on both, the nightly run could remove a recording in the moment an
+    item was being logged with it.
+  - **One recording, one item.** Asked under the lock. It also makes a second
+    press harmless when the first one's answer was lost.
+  - **Kept 90 days after the acknowledgement (operator).** Praise, which nobody
+    acknowledges, 90 days after it was logged; a voided item, 30 days after the
+    void, or sooner when the setting is shorter. Never removed while nobody has
+    acknowledged it. `coachAudioEnd_` is the one rule: the clean-up removes by it
+    and the card says a day from it. The item itself is kept for ever.
+  - **A void had no date.** `VoidedMs` is stamped from now on. An item voided
+    before has no recording to time, so nothing is lost; one with a recording and
+    no readable date keeps it, and the run counts it.
+  - **The rule for playing it is the item's own, asked on every piece.** A void
+    stops the rep's playback at the next piece.
+  - **The file's name is never sent.** It can carry the caller's number. The page
+    shows it to the manager who chose it; the ledger's Name column stays blank.
+  - **WebM is taken here and not in QA.** A browser's own recorder makes it. The
+    kind is read from the file's first bytes, never from its name.
+  - **A coaching item opened from a QA review takes none.** It already links to
+    that recording, and a second copy would outlive QA's own clean-up.
+  - **A missing Coaching tab stops the clean-up.** Read as "no items", it would
+    make every stored recording look abandoned.
 - <a id="p26-r8"></a>**26post R8: the missed clock-out alert in the managers' morning, the handbook's reminders on workdays, assignment → resolution time for managers, a member's first name in a thank-you, a Q43 entry that is not neurological offered out, and Sync from Drive only where it can run (operator 2026-12-03 — FO-26-32, -31, -36, -46, -21 and the Spanish courtesy names).**
   - **The alert's hour is the managers' (FO-26-32).** `sendDailyMissedPunchAlerts`
     ran at 6 am IST — the managers' previous evening. Its trigger now runs at

@@ -123,7 +123,7 @@ function coachLinkChips_(it, mine) {
   if (it.imageKey) {
     h += '<button type="button" class="coach-chip coach-chip-link" data-coach-img="' + esc(it.coachId) + '" title="Open the screenshot">' + icon('image', 11) + ' Screenshot</button>';
   }
-  return h;
+  return h + coachAudioChip_(it);
 }
 
 // ── 28post Batch 8 (operator 2026-12-22): handbook sections on a coaching item ─
@@ -558,9 +558,9 @@ function coachRecognitionHtml_(praise, mine) {
     h += '<div class="coach-recog-card">' +
       '<div class="coach-recog-meta">' + (mine ? esc(it.createdByName || '') : '<strong>' + esc(it.empName || '') + '</strong>') +
         (it.patientTRX ? ' <span class="coach-chip">' + esc(it.patientTRX) + '</span>' : '') +
-        coachBadgeChip_(it) +
+        coachBadgeChip_(it) + coachAudioChip_(it) +
         '<span class="coach-meta">' + esc(coachFmtDate_(it.createdAt)) + '</span></div>' +
-      '<div class="coach-recog-body">' + esc(it.whatHappened || '') + '</div>' +
+      '<div class="coach-recog-body">' + esc(it.whatHappened || '') + '</div>' + coachAudioLine_(it, mine) +
       '</div>';
   });
   return h + '</div>';
@@ -588,7 +588,7 @@ function coachCardMy_(it, nowMs) {
     coachNarrative_('What happened', it.whatHappened, 'coach-nar-ctx') +
     coachNarrative_('The coaching point', it.whatShould, 'coach-nar-point') +
     coachHandbookHtml_(it) +
-    coachReplyHtml_(it, true) +
+    coachReplyHtml_(it, true) + coachAudioLine_(it, true) +
     (it.followUpAt ? '<div class="coach-meta-line">' + icon('timeoff', 12) + ' Revisit ' + esc(coachFmtDate_(it.followUpAt)) + '</div>' : '') +
     '<div class="coach-card-foot">' + foot + '</div>' +
     '</div>';
@@ -934,7 +934,7 @@ function coachCardMgr_(it, nowMs) {
     coachNarrative_(it.severity === 'praise' ? 'What they did' : 'What happened', it.whatHappened, 'coach-nar-ctx') +
     coachNarrative_('The coaching point', it.whatShould, 'coach-nar-point') +
     coachHandbookHtml_(it) +
-    coachReplyHtml_(it, false) +
+    coachReplyHtml_(it, false) + coachAudioLine_(it, false) +
     '<div class="coach-card-foot"><div class="coach-meta-line">' + meta.join(' · ') + '</div><div class="coach-actions">' + actions + '</div></div>' +
     '</div>';
 }
@@ -944,7 +944,7 @@ function coachCardVoided_(it) {
   return '<div class="coach-card is-void"><div class="coach-card-head">' + coachSevChip_(it.severity) +
     '<strong class="coach-emp">' + esc(it.empName) + '</strong>' +
     '<span class="coach-meta">' + esc(coachFmtDate_(it.createdAt)) + '</span></div>' +
-    '<div class="coach-nar-lbl">Void reason</div><div class="coach-void-reason">' + (it.voidReason ? esc(it.voidReason) : '<span class="coach-muted2">no reason recorded</span>') + '</div></div>';
+    '<div class="coach-nar-lbl">Void reason</div><div class="coach-void-reason">' + (it.voidReason ? esc(it.voidReason) : '<span class="coach-muted2">no reason recorded</span>') + '</div>' + coachAudioLine_(it, false) + '</div>';
 }
 
 // ── Composer DRAWER (K1) ─────────────────────────────────────────────────────
@@ -1010,7 +1010,7 @@ function coachDrawerLoadEmps_() {
 function coachOpenDrawer_(pre) {
   var emps = (COACH_STATE.emps && COACH_STATE.emps.employees) || [];
   COACH_DRAWER = { kind: 'coaching', sev: 'minor', pre: pre || null, hb: [], hbRows: [], hbSeq: 0, hbTimer: null,
-    noteId: (pre && pre.noteId) || '', noteDate: (pre && pre.noteDate) || '', qaFileId: (pre && pre.qaFileId) || '' };
+    noteId: (pre && pre.noteId) || '', noteDate: (pre && pre.noteDate) || '', qaFileId: (pre && pre.qaFileId) || '', aud: null };
   // UI-ESC (cycle 23): guarded — a typed narrative is asked about before
   // Escape, the backdrop or Cancel discards it; a save in flight refuses instead.
   var ov = ensureOverlay('coach-compose-overlay', { labelledBy: 'coach-drawer-title', extraClass: 'drawer-host', onClose: coachCloseDrawer_,
@@ -1058,12 +1058,17 @@ function coachOpenDrawer_(pre) {
     '<div class="coach-row"><div style="flex:1"><span class="coach-nar-lbl" id="coach-img-lbl">Screenshot (optional)</span>' +
       '<div class="coach-img-slot" id="coach-img-slot" role="group" aria-labelledby="coach-img-lbl"></div>' +
       '<input type="file" id="coach-img-file" accept="image/png,image/jpeg,image/gif,image/webp" hidden aria-label="Choose a screenshot"></div></div>' +
+    // 28post Batch D: one optional call recording — chosen, or dropped anywhere on the drawer.
+    '<div class="coach-row"><div style="flex:1"><span class="coach-nar-lbl" id="coach-aud-lbl">Call recording (optional)</span>' +
+      '<div class="coach-aud-slot" id="coach-aud-slot" role="group" aria-labelledby="coach-aud-lbl"></div>' +
+      '<input type="file" id="coach-aud-file" aria-label="Choose a call recording" accept="audio/*,.mp3,.wav,.m4a,.ogg,.webm" hidden></div></div>' +
     '<div class="coach-drawer-foot">' +
-      '<div class="hint">This is HR-class feedback (kept indefinitely, team-scoped). The patient/TRX and narrative are stored only in the HR record — the audit log stays content-free.</div>' +
+      '<div class="hint">This is HR-class feedback (kept indefinitely, team-scoped). A call recording is removed after a time; the card says when. The patient/TRX and narrative are stored only in the HR record — the audit log stays content-free.</div>' +
       '<div class="coach-drawer-btns"><button type="button" class="tr-complete-btn coach-sec" data-coach-cancel="1">Cancel</button>' +
         '<button type="button" class="coach-primary" id="coach-go">' + icon('send', 13) + ' <span id="coach-go-lbl">Log coaching</span></button></div>' +
     '</div></div>';
   coachImgPaint_();
+  coachAudPaint_();
   coachDrawerFillEmps_();   // F77: says a failed roster read beside the picker
   coachDrawerLoadEmps_();   // F71: reads the roster when Team mode has not (or its read failed)
   // Focus the first EMPTY field (the doc's rule; a prefilled drawer lands on
@@ -1080,9 +1085,10 @@ function coachOpenDrawer_(pre) {
 var COACH_SENDING = false;
 /** Idempotent (the ensureOverlay onClose contract) — safe to call when closed. */
 function coachCloseDrawer_() {
-  if (COACH_SENDING) { if (typeof showToast === 'function') showToast('Saving — one moment…', 'toast-info'); return; }
+  if (COACH_SENDING) { if (typeof showToast === 'function') showToast(COACH_DRAWER && COACH_DRAWER.aud ? 'The recording is still being sent. Press Stop first to close this' : 'Saving — one moment…', 'toast-info'); return; }
   var ov = document.getElementById('coach-compose-overlay');
   if (ov) ov.classList.remove('open');
+  if (COACH_DRAWER) coachAudDrop_(COACH_DRAWER);
   COACH_DRAWER = null;
 }
 function coachSetKind_(kind) {
@@ -1116,34 +1122,63 @@ function coachSetSev_(sev) {
   if (help) help.textContent = COACH_SEV_HELP[sev] || '';
 }
 
+/** What the drawer holds now, checked: the createCoaching payload, or null
+ *  after saying what is missing. Read when Log is pressed, and again once a
+ *  recording has been sent — that can take a minute, and the form is still open. */
+function coachCollect_() {
+  var say = function (m) { if (typeof showToast === 'function') showToast(m, 'toast-warn'); return null; };
+  var val = function (id) { return (document.getElementById(id) || {}).value || ''; };
+  var praise = COACH_DRAWER.kind === 'praise';
+  var p = { empId: val('coach-emp'), severity: praise ? 'praise' : COACH_DRAWER.sev, patientTRX: val('coach-trx'), whatHappened: val('coach-what'),
+    whatShould: praise ? '' : val('coach-should'), noteId: COACH_DRAWER.noteId || '', noteDate: COACH_DRAWER.noteDate || '', qaFileId: COACH_DRAWER.qaFileId || '',
+    followUpAt: val('coach-followup'), image: COACH_DRAWER.image || '', handbook: coachHbToSend_(),
+    badge: praise && !!(document.getElementById('coach-badge') || {}).checked };   // 28post Batch 9
+  if (!p.empId) return say('Pick an employee');
+  if (!p.whatHappened.trim()) return say(praise ? 'Describe what they did' : 'Describe what happened');
+  if (COACH_DRAWER.imgBusy) return say('The screenshot is still being prepared — one moment');
+  if (COACH_DRAWER.audBusy) return say('The recording is still being read — one moment');
+  return p;
+}
 function coachCreate_() {
-  if (!COACH_DRAWER) return;
-  var empId = (document.getElementById('coach-emp') || {}).value || '';
-  var severity = COACH_DRAWER.kind === 'praise' ? 'praise' : COACH_DRAWER.sev;
-  var patientTRX = (document.getElementById('coach-trx') || {}).value || '';
-  var whatHappened = (document.getElementById('coach-what') || {}).value || '';
-  var whatShould = COACH_DRAWER.kind === 'praise' ? '' : ((document.getElementById('coach-should') || {}).value || '');
-  var followUpAt = (document.getElementById('coach-followup') || {}).value || '';
-  var badge = severity === 'praise' && !!(document.getElementById('coach-badge') || {}).checked;   // 28post Batch 9
-  if (!empId) { if (typeof showToast === 'function') showToast('Pick an employee', 'toast-warn'); return; }
-  if (!whatHappened.trim()) { if (typeof showToast === 'function') showToast(severity === 'praise' ? 'Describe what they did' : 'Describe what happened', 'toast-warn'); return; }
-  if (COACH_DRAWER.imgBusy) { if (typeof showToast === 'function') showToast('The screenshot is still being prepared — one moment', 'toast-warn'); return; }
+  if (!COACH_DRAWER || COACH_SENDING) return;
+  var drawer = COACH_DRAWER;
+  if (!coachCollect_()) return;
   var btn = document.getElementById('coach-go');
-  var restore = function () { if (btn) { btn.disabled = false; btn.innerHTML = icon('send', 13) + ' <span id="coach-go-lbl">' + (severity === 'praise' ? 'Log praise' : 'Log coaching') + '</span>'; } };
-  if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+  // The label is read when it is put back: the kind can change while a recording is sent.
+  var restore = function () { if (btn) { btn.disabled = false; btn.innerHTML = icon('send', 13) + ' <span id="coach-go-lbl">' + (drawer.kind === 'praise' ? 'Log praise' : 'Log coaching') + '</span>'; } };
+  var stop = function (msg, tone) {
+    COACH_SENDING = false;
+    restore();
+    coachAudPaint_();
+    if (msg && typeof showToast === 'function') showToast(msg, tone || 'toast-error');
+  };
+  if (btn) { btn.disabled = true; btn.textContent = drawer.aud ? 'Sending the recording…' : 'Saving…'; }
   COACH_SENDING = true;   // INTUI-1
+  // 28post Batch D: the recording goes first, so an item never names one that is not whole.
+  if (!drawer.aud) { coachLog_(drawer, coachCollect_(), stop); return; }
+  coachAudSend_(drawer).then(function (r) {
+    if (!r.success) { stop(r.stopped ? 'Stopped — nothing was logged. Press Log again to carry on' : 'The recording was not sent, so nothing was logged: ' + (r.error || 'no reason given'), r.stopped ? 'toast-warn' : 'toast-error'); return; }
+    var p = coachCollect_();
+    if (!p) { stop(''); return; }
+    if (btn) btn.textContent = 'Saving…';
+    p.audio = { id: drawer.aud.id };
+    coachLog_(drawer, p, stop);
+  });
+}
+/** Log the item. `stop(msg)` puts the drawer back as it was, everything typed still in it. */
+function coachLog_(drawer, p, stop) {
   google.script.run
     .withSuccessHandler(function (r) {
-      COACH_SENDING = false;
       if (r && r.success) {
+        COACH_SENDING = false;
         if (typeof showToast === 'function') {
-          if (severity === 'critical' && r.mailed === false) showToast('Coaching logged — the email didn’t send', 'toast-warn');
-          else if (badge && r.badge !== true) showToast('Praise logged, but the badge could not be given. Void this praise and log it again to give it.', 'toast-warn');
-          else showToast(severity === 'praise' ? (badge ? 'Praise logged and the badge given' : 'Praise logged') : 'Coaching logged', 'toast-success');
+          if (p.severity === 'critical' && r.mailed === false) showToast('Coaching logged — the email didn’t send', 'toast-warn');
+          else if (p.badge && r.badge !== true) showToast('Praise logged, but the badge could not be given. Void this praise and log it again to give it.', 'toast-warn');
+          else showToast(p.severity === 'praise' ? (p.badge ? 'Praise logged and the badge given' : 'Praise logged') : 'Coaching logged', 'toast-success');
         }
         // F81 (Cycle 28): through closeOverlay (`saved` — nothing to ask about),
         // so the focus goes back to what opened the drawer.
-        if (badge && typeof AWARDS !== 'undefined') AWARDS.at = 0;   // the Dashboard asks again
+        if (p.badge && typeof AWARDS !== 'undefined') AWARDS.at = 0;   // the Dashboard asks again
         var cov = document.getElementById('coach-compose-overlay');
         if (cov && typeof closeOverlay === 'function') closeOverlay(cov, { saved: true }); else coachCloseDrawer_();
         // F71 (Cycle 28): only Team mode shows what was just logged. From Mine
@@ -1151,19 +1186,10 @@ function coachCreate_() {
         // answer — refused unless the mode is Team — never replaced it:
         // "Loading…" until the tab was left. Team reloads when it is opened.
         if (COACH_MODE === 'team') coachLoadMgr_();
-      } else {
-        restore();
-        if (typeof showToast === 'function') showToast((r && r.error) || 'Could not save', 'toast-error');
-      }
+      } else stop((r && r.error) || 'Could not save');
     })
-    .withFailureHandler(function (err) {
-      COACH_SENDING = false;
-      restore();
-      if (typeof showToast === 'function') showToast((err && err.message) || err, 'toast-error');
-    })
-    .createCoaching({ empId: empId, severity: severity, patientTRX: patientTRX, whatHappened: whatHappened, whatShould: whatShould,
-      noteId: COACH_DRAWER.noteId || '', noteDate: COACH_DRAWER.noteDate || '', qaFileId: COACH_DRAWER.qaFileId || '', followUpAt: followUpAt,
-      image: COACH_DRAWER.image || '', handbook: coachHbToSend_(), badge: badge });
+    .withFailureHandler(function (err) { stop(String((err && err.message) || err)); })
+    .createCoaching(p);
 }
 
 // ── Card actions (manager) ───────────────────────────────────────────────────
@@ -1433,6 +1459,190 @@ function coachOpenImage_(coachId) {
     .getCoachingImage(coachId);
 }
 
+// ── 28post Batch D (operator 2026-12-30): a call recording on a coaching item ─
+// The manager chooses one file, or drops it on the drawer, and can play it
+// before it is logged. Log sends it first — in pieces, by the QA upload's own
+// reader and caller (script_qa.html) — and only then the item that names it.
+// The file's NAME is shown here and never sent: it can carry the caller's number.
+var COACH_AUD_MAX = 41943040;   // the server's QA_AUDIO_MAX_BYTES
+var COACH_AUD_TYPES = 'MP3, WAV, M4A, OGG or WebM';
+/** PURE (Node-pinned) — the kind of audio a file's first bytes say it is: the
+ *  QA rule, plus WebM (the server's audioIsWebm_). '' = not one we take. */
+function coachAudKind_(u8) {
+  return qaAudioKindOf_(u8) || (u8 && u8.length > 3 && u8[0] === 0x1A && u8[1] === 0x45 && u8[2] === 0xDF && u8[3] === 0xA3 ? 'audio/webm' : '');
+}
+/** Let go of the chosen file and its preview. */
+function coachAudDrop_(drawer) {
+  if (drawer.aud && drawer.aud.url) { try { URL.revokeObjectURL(drawer.aud.url); } catch (e) {} }
+  drawer.aud = null;
+}
+/** Take one file: its size and its first bytes are checked before anything is shown. */
+function coachAudFile_(file) {
+  if (!COACH_DRAWER || !file || COACH_SENDING) return;
+  var drawer = COACH_DRAWER;
+  var no = function (msg) { if (typeof showToast === 'function') showToast(msg, 'toast-warn'); };
+  if (drawer.qaFileId) { no('This item already links to its QA recording'); return; }
+  if (!(file.size > 0)) { no('That file is empty'); return; }
+  if (file.size > COACH_AUD_MAX) { no('That recording is ' + Math.ceil(file.size / 1048576) + ' MB. The limit is ' + Math.round(COACH_AUD_MAX / 1048576) + ' MB'); return; }
+  drawer.audBusy = true;
+  coachAudPaint_();
+  var done = function (msg) { drawer.audBusy = false; if (COACH_DRAWER !== drawer) return; if (msg) no(msg); coachAudPaint_(); };
+  qaReadBytes_(file, 0, Math.min(12, file.size)).then(function (head) {
+    var kind = coachAudKind_(head);
+    if (!kind) { done('A recording must be an ' + COACH_AUD_TYPES + ' file'); return; }
+    if (COACH_DRAWER !== drawer) return;   // the drawer closed or reopened meanwhile (g147)
+    coachAudDrop_(drawer);
+    var url = '';
+    try { url = URL.createObjectURL(file.slice(0, file.size, kind)); } catch (e) {}   // no preview here: it can still be sent
+    drawer.aud = { file: file, name: String(file.name || 'recording'), size: file.size, kind: kind, url: url, id: '', parts: 0, done: 0, stop: false };
+    if (typeof overlayMarkDirty_ === 'function') overlayMarkDirty_(document.getElementById('coach-compose-overlay'));
+    done('');
+  }).catch(function (err) { done('That file could not be read: ' + ((err && err.message) || err)); });
+}
+/** Repaint the recording's slot in place (never the whole drawer — g141). */
+function coachAudPaint_() {
+  var slot = document.getElementById('coach-aud-slot');
+  if (!slot || !COACH_DRAWER) return;
+  var d = COACH_DRAWER, a = d.aud;
+  if (d.qaFileId) {
+    slot.innerHTML = '<span class="coach-muted2">This item links to the QA recording it came from, so there is nothing to add. The rep can play it once that review is shared.</span>';
+  } else if (d.audBusy) {
+    slot.innerHTML = '<span class="coach-muted2">Reading the recording…</span>';
+  } else if (a && COACH_SENDING) {
+    var n = Math.min(a.done + 1, a.parts || 1);
+    slot.innerHTML = '<div class="coach-aud-send" role="status"><span>' + (a.parts ? 'Sending part ' + n + ' of ' + a.parts : 'Starting') + ' — keep this page open.</span>' +
+      '<progress max="' + (a.parts || 1) + '" value="' + a.done + '" aria-label="Recording sent"></progress></div>' +
+      (a.parts && a.done >= a.parts ? '' : '<button type="button" class="tr-link" data-coach-aud-stop="1"' + (a.stop ? ' disabled' : '') + '>' + (a.stop ? 'Stopping…' : 'Stop') + '</button>');
+  } else if (a) {
+    slot.innerHTML = (a.url ? '<audio controls preload="metadata" aria-label="The recording to attach" src="' + esc(a.url) + '"></audio>' : '') +
+      '<div class="coach-aud-meta"><span class="coach-aud-name">' + esc(a.name) + '</span><span class="coach-muted2">' + esc(coachAudSize_(a.size)) + '</span>' +
+      '<button type="button" class="tr-link" data-coach-aud-clear="1">Remove</button></div>';
+  } else {
+    slot.innerHTML = '<button type="button" class="tr-complete-btn coach-sec" data-coach-aud-pick="1">' + icon('headset', 12) + ' Add recording</button>' +
+      '<span class="coach-muted2">or drop one here — ' + COACH_AUD_TYPES + ', up to ' + Math.round(COACH_AUD_MAX / 1048576) + ' MB</span>';
+  }
+}
+/** PURE — a file's size as a person reads it. */
+function coachAudSize_(n) { return n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (Math.round(n / 104857.6) / 10) + ' MB'; }
+/** Send the drawer's recording, one piece at a time, leaving out the pieces an
+ *  earlier press of Log already stored. Always resolves: { success }, or
+ *  { error } / { stopped } with nothing logged. */
+function coachAudSend_(drawer) {
+  var a = drawer.aud;
+  a.stop = false; a.parts = 0; a.done = 0;
+  coachAudPaint_();
+  return qaUploadRpc_('coachAudioBegin', [{ size: a.size, fileId: a.id }]).then(function (b) {
+    if (!b.success) return b;
+    a.id = b.fileId; a.parts = b.parts;
+    var have = {};
+    (b.have || []).forEach(function (i) { have[i] = true; });
+    var send = function (i) {
+      a.done = i;
+      coachAudPaint_();
+      if (a.stop) return { success: false, stopped: true };   // asked for during the last part too
+      if (i >= b.parts) return { success: true };
+      if (have[i]) return send(i + 1);
+      return qaReadBytes_(a.file, i * b.partBytes, Math.min(b.partBytes, a.size - i * b.partBytes)).then(function (u8) {
+        return qaUploadRpc_('coachAudioPart', [{ size: a.size, fileId: a.id }, i, qaBytesB64_(u8)]);
+      }).then(function (r) { return r.success ? send(i + 1) : r; });
+    };
+    return send(0);
+  }).catch(function (err) { return { success: false, error: (err && err.message) || String(err) }; });
+}
+/** The card's recording chip ('' when it has none, or it was removed). */
+function coachAudioChip_(it) {
+  if (!it.audio || it.audio.removed) return '';
+  return '<button type="button" class="coach-chip coach-chip-link" data-coach-aud="' + esc(it.coachId) + '" title="Play the call recording">' + icon('headset', 11) + ' Recording</button>';
+}
+/** PURE (Node-pinned) — how long the recording is kept, in words; '' when there
+ *  is nothing to say (no recording, or recordings are kept for good). */
+function coachAudioText_(a, mine) {
+  if (!a) return '';
+  if (a.removed) return 'The call recording was removed on ' + coachFmtDate_(a.removed) + '. This item is kept.';
+  if (a.waiting) return 'The call recording is kept until ' + a.days + ' day' + (a.days === 1 ? '' : 's') + ' after ' + (mine ? 'you acknowledge this.' : 'it is acknowledged.');
+  if (!a.day) return '';
+  var n = Number(a.daysLeft);
+  if (!(n > 0)) return 'The call recording is removed tonight.';
+  return 'Call recording kept until ' + coachFmtDate_(a.day) + ' (' + n + ' day' + (n === 1 ? '' : 's') + ' left).';
+}
+function coachAudioLine_(it, mine) {
+  var a = it.audio, text = coachAudioText_(a, mine);
+  if (!text) return '';
+  return '<div class="coach-meta-line coach-aud-line' + (!a.removed && !a.waiting && Number(a.daysLeft) <= 7 ? ' soon' : '') + '">' + icon('headset', 12) + ' ' + esc(text) + '</div>';
+}
+/** Play an item's recording: fetched only when asked for, piece by piece, by
+ *  the rep and the managers who can see the item. One at a time — closing the
+ *  window stops it, and a late piece of another item's changes nothing (g147). */
+var COACH_PLAY = { seq: 0, url: '' };
+function coachCloseAudio_() {
+  COACH_PLAY.seq++;
+  var ov = document.getElementById('coach-aud-overlay');
+  var el = ov && ov.querySelector('audio');
+  if (el) { try { el.pause(); } catch (e) {} el.removeAttribute('src'); }
+  if (COACH_PLAY.url) { try { URL.revokeObjectURL(COACH_PLAY.url); } catch (e2) {} COACH_PLAY.url = ''; }
+  if (ov) { ov.classList.remove('open'); ov.innerHTML = ''; }
+}
+function coachOpenAudio_(coachId) {
+  coachCloseAudio_();
+  var mySeq = COACH_PLAY.seq;
+  var ov = ensureOverlay('coach-aud-overlay', { labelledBy: 'coach-aud-title', onClose: coachCloseAudio_ });
+  ov.innerHTML = '<div class="modal coach-aud-modal"><div class="coach-drawer-head"><h2 id="coach-aud-title" class="card-label"><span>' + icon('headset', 15) + ' Call recording</span></h2>' +
+    '<button type="button" class="coach-x" data-coach-aud-close="1" aria-label="Close">' + icon('x', 14) + '</button></div>' +
+    '<div id="coach-aud-body" class="coach-aud-body"><div class="m-loading">Loading the recording…</div></div></div>';
+  var body = function () { return COACH_PLAY.seq === mySeq ? document.getElementById('coach-aud-body') : null; };
+  var fail = function (msg) { var el = body(); if (el) el.innerHTML = errorStateHtml_(msg || 'The recording could not be loaded.'); };
+  var bins = [];
+  var next = function (i) {
+    return qaUploadRpc_('getCoachingAudioChunk', [coachId, i]).then(function (r) {
+      if (!body()) return;
+      if (!r.success) { fail(r.error); return; }
+      var s = atob(r.b64 || ''), u = new Uint8Array(s.length);
+      for (var k = 0; k < s.length; k++) u[k] = s.charCodeAt(k);
+      bins.push(u);
+      if (i + 1 < r.chunks) {
+        body().innerHTML = '<div class="m-loading">Loading the recording — part ' + (i + 2) + ' of ' + r.chunks + '…</div>';
+        return next(i + 1);
+      }
+      COACH_PLAY.url = URL.createObjectURL(new Blob(bins, { type: r.mime || 'audio/mpeg' }));
+      var el = body();
+      el.innerHTML = '<audio controls preload="metadata" aria-label="Call recording player"></audio><div class="qa-transport"></div>';
+      var player = el.querySelector('audio');
+      player.addEventListener('error', function () { if (player.getAttribute('src')) fail('This browser could not play the recording. Another one, such as Chrome or Edge, may.'); });
+      player.src = COACH_PLAY.url;
+      try { qaRenderTransportFor_(el.querySelector('.qa-transport'), player, { speed: 1 }); } catch (e) { /* the player's own controls work without it */ }
+    });
+  };
+  next(0).catch(function (err) { fail('The recording could not be loaded: ' + ((err && err.message) || err)); });
+}
+// A file dropped on the open drawer: a recording, or a screenshot. Without this
+// the browser would open the file in place of the page and the typed text with it.
+function coachDropHost_(e) {
+  var ov = document.getElementById('coach-compose-overlay');
+  var types = (e.dataTransfer && e.dataTransfer.types) || [];
+  if (!COACH_DRAWER || !ov || !ov.classList.contains('open') || !e.target || !ov.contains(e.target)) return null;
+  return Array.prototype.indexOf.call(types, 'Files') >= 0 ? ov : null;
+}
+document.addEventListener('dragover', function (e) {
+  var ov = coachDropHost_(e);
+  if (!ov) return;
+  e.preventDefault();
+  var slot = document.getElementById('coach-aud-slot');
+  if (slot) slot.classList.add('over');
+});
+document.addEventListener('dragleave', function (e) {
+  var slot = document.getElementById('coach-aud-slot');
+  if (slot && !(e.relatedTarget && slot.closest('.overlay') && slot.closest('.overlay').contains(e.relatedTarget))) slot.classList.remove('over');
+});
+document.addEventListener('drop', function (e) {
+  if (!coachDropHost_(e)) return;
+  e.preventDefault();
+  var slot = document.getElementById('coach-aud-slot');
+  if (slot) slot.classList.remove('over');
+  var files = Array.prototype.slice.call(e.dataTransfer.files || []);
+  if (files.length > 1) { if (typeof showToast === 'function') showToast('Drop one file at a time', 'toast-warn'); return; }
+  if (files[0]) { if (/^image\//.test(files[0].type || '')) coachImgFile_(files[0]); else coachAudFile_(files[0]); }
+});
+
 // Delegated click dispatch for both modes.
 document.addEventListener('click', function (e) {
   var t = e.target;
@@ -1471,6 +1681,12 @@ document.addEventListener('click', function (e) {
   if ((hit = t.closest('[data-coach-img-pick]'))) { var f = document.getElementById('coach-img-file'); if (f) f.click(); return; }
   if ((hit = t.closest('[data-coach-img-clear]'))) { if (COACH_DRAWER) { COACH_DRAWER.image = ''; coachImgPaint_(); } return; }
   if ((hit = t.closest('[data-coach-img-close]'))) { closeOverlay(document.getElementById('coach-img-overlay')); return; }
+  // 28post Batch D — the call recording.
+  if ((hit = t.closest('[data-coach-aud-pick]'))) { var af = document.getElementById('coach-aud-file'); if (af) af.click(); return; }
+  if ((hit = t.closest('[data-coach-aud-clear]'))) { if (COACH_DRAWER) { coachAudDrop_(COACH_DRAWER); coachAudPaint_(); } return; }
+  if ((hit = t.closest('[data-coach-aud-stop]'))) { if (COACH_DRAWER && COACH_DRAWER.aud) { COACH_DRAWER.aud.stop = true; coachAudPaint_(); } return; }
+  if ((hit = t.closest('[data-coach-aud-close]'))) { closeOverlay(document.getElementById('coach-aud-overlay')); return; }
+  if ((hit = t.closest('[data-coach-aud]'))) { coachOpenAudio_(hit.getAttribute('data-coach-aud')); return; }
   if ((hit = t.closest('[data-coach-img]'))) { coachOpenImage_(hit.getAttribute('data-coach-img')); return; }
 });
 // Batch F: a screenshot pasted while the composer drawer is open.
@@ -1495,6 +1711,7 @@ document.addEventListener('change', function (e) {
   var t = e.target;
   if (t && t.id === 'coach-emp-filter') { COACH_STATE.empFilter = t.value; coachRenderMgrKeepFocus_(); }
   else if (t && t.id === 'coach-img-file') { var file = t.files && t.files[0]; t.value = ''; if (file) coachImgFile_(file); }
+  else if (t && t.id === 'coach-aud-file') { var rec = t.files && t.files[0]; t.value = ''; if (rec) coachAudFile_(rec); }
 });
 /** A re-render replaces the search input; put the caret back where it was. */
 function coachRenderMgrKeepFocus_() {
@@ -1673,6 +1890,18 @@ function coachRenderMgrKeepFocus_() {
 .coach-hb-row[aria-pressed="true"] .coach-hb-row-s { color:var(--success-deep); }
 .coach-img-slot { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-height:34px; font-size:12px; }
 .coach-img-thumb { display:block; max-width:160px; max-height:96px; border:1px solid var(--line); border-radius:6px; object-fit:contain; background:var(--paper-2); }
+/* 28post Batch D — the call recording: the composer's slot, the card's line, the player. */
+.coach-aud-slot { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-height:34px; font-size:12px; border-radius:8px; }
+.coach-aud-slot.over { outline:2px dashed var(--accent); outline-offset:4px; }
+.coach-aud-slot audio, .coach-aud-body audio { display:block; width:100%; }
+.coach-aud-meta { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; min-width:0; }
+.coach-aud-name { min-width:0; overflow-wrap:anywhere; font-weight:600; color:var(--ink); }
+.coach-aud-send { flex:1 1 220px; min-width:0; }
+.coach-aud-send progress { display:block; width:100%; height:8px; margin-top:6px; accent-color:var(--accent); }
+.coach-aud-line { margin-top:8px; color:var(--muted); }   /* the lighter grey is under AA on a praise card */
+.coach-aud-line.soon { color:var(--warning-deep); }
+.coach-aud-modal { width:min(560px, calc(100vw - 32px)); }
+.coach-aud-body { min-height:80px; }
 .coach-img-modal { width:min(960px, calc(100vw - 32px)); max-height:calc(100vh - 48px); overflow:auto; }
 .coach-img-body { min-height:80px; }
 .coach-img-full { display:block; max-width:100%; height:auto; margin:0 auto; border:1px solid var(--line); border-radius:6px; }

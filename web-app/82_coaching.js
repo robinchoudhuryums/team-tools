@@ -207,6 +207,9 @@ function coachRowToObj_(row, ssTz) {
     qaFileId: String(row[CO.QA_FILE_ID] || '').trim(),
     imageKey: COACH_IMAGE_KEY_RE.test(String(row[CO.IMAGE_KEY] || '').trim()) ? String(row[CO.IMAGE_KEY]).trim() : '',
     handbook: coachHandbookRead_(row[CO.HANDBOOK]),
+    audioKey: COACH_AUDIO_KEY_RE.test(String(row[CO.AUDIO_KEY] || '').trim()) ? String(row[CO.AUDIO_KEY]).trim() : '',
+    audioRemovedMs: Number(row[CO.AUDIO_REMOVED_MS]) || 0,
+    voidedMs: Number(row[CO.VOIDED_MS]) || 0,
   };
 }
 // ── 28post Batch 8 (operator 2026-12-22): handbook sections on a coaching item ──
@@ -336,7 +339,7 @@ function createCoaching(payload) {
   // Cycle 26 F44: the validation and the screenshot's decode-and-hash change
   // nothing, so they run BEFORE the project lock (g17) — only the store and
   // the append are inside it.
-  let v, image = null, handbook = [];
+  let v, image = null, handbook = [], audioKey = '';
   try {
     v = coachValidate_(payload);
     if (!v.ok) return { success: false, error: v.error };
@@ -351,6 +354,13 @@ function createCoaching(payload) {
       if (hb.error) return { success: false, error: hb.error };
       handbook = hb.list;
     }
+    // 28post Batch D: the recording was sent first, piece by piece. An item only
+    // ever names one that is whole — asked here, before the lock (g17).
+    if (payload && payload.audio) {
+      const au = coachAudioReady_(payload.audio.id, Date.now());
+      if (au.error) return { success: false, error: au.error };
+      audioKey = au.key;
+    }
   } catch (err) { return { success: false, error: err.message }; }
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
@@ -359,6 +369,11 @@ function createCoaching(payload) {
   try {
     const target = lookupEmployeeById_(v.item.empId);
     if (!target) return { success: false, error: 'Unknown employee.' };
+    // 28post Batch D: one recording, one item. A Log pressed again after the
+    // first one's answer was lost lands here instead of filing it twice.
+    if (audioKey && coachAudioNamed_(getOrCreateEmpDocSheet_(COACH_TAB, COACH_HEADERS), audioKey)) {
+      return { success: false, error: 'This recording is already on a coaching item, so it looks as if this was logged a moment ago. Close this and check the list first.' };
+    }
     // Batch F: the optional screenshot is stored BEFORE the row, so an item
     // never names an image that is not there; a screenshot that cannot be
     // stored logs nothing (the manager can send it again without one).
@@ -371,10 +386,10 @@ function createCoaching(payload) {
       coachId, target.id, target.name, v.item.patientTRX, v.item.severity,
       v.item.whatHappened, v.item.whatShould, v.item.noteId, 'open',
       callerEmp.email, ts, '', '', '', '', v.item.followUpAt, '', v.item.noteDate, v.item.qaFileId, image ? image.key : '',
-      handbook.length ? JSON.stringify(handbook) : '',
+      handbook.length ? JSON.stringify(handbook) : '', audioKey, '', '',
     ]], COACH_TEXT_IDX);
     writeAuditLog_(callerEmp, 'CoachingCreate', fmtDate_(now), '', false, 0,
-      'coachId=' + coachId + '; empId=' + target.id + '; severity=' + v.item.severity + (image ? '; screenshot=yes' : '') + (handbook.length ? '; handbookSections=' + handbook.length : ''), callerEmp.email);
+      'coachId=' + coachId + '; empId=' + target.id + '; severity=' + v.item.severity + (image ? '; screenshot=yes' : '') + (handbook.length ? '; handbookSections=' + handbook.length : '') + (audioKey ? '; recording=yes' : ''), callerEmp.email);
     pendingTasksBust_(target.id);   // follow-up to T10 (cycle 22): a new item to acknowledge
     result = { success: true, coachId: coachId };
     // 28post Batch 9: the Positive review badge, with praise only. The praise is
@@ -413,6 +428,7 @@ function getMyCoaching() {
     const rows = sheet.getRange(2, 1, last - 1, COACH_HEADERS.length).getValues();
     const biz = coachBizOpts_();
     const nowMs = Date.now();
+    const keepDays = coachAudioKeepDays_();
     const items = [];
     for (let i = 0; i < rows.length; i++) {
       if (String(rows[i][CO.EMP_ID]).trim() !== emp.id) continue;
@@ -421,6 +437,7 @@ function getMyCoaching() {
       const createdMs = coachParseTs_(c.createdAt);
       c.ageDays = coachAgeDays_(isNaN(createdMs) ? 0 : createdMs, nowMs, biz);
       c.createdByName = coachActorName_(c.createdBy);
+      c.audio = coachAudioView_(c, keepDays, nowMs);
       items.push(c);
     }
     items.sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : -1; });
@@ -515,6 +532,7 @@ function getCoachingDashboard() {
     const ssTz = getHrDocsSS_().getSpreadsheetTimeZone();
     const rows = sheet.getRange(2, 1, last - 1, COACH_HEADERS.length).getValues();
     const nowMs = Date.now();
+    const keepDays = coachAudioKeepDays_();
     const items = [];
     const voided = [];
     const counts = { open: 0, acknowledged: 0, overdueUnacked: 0, praise: 0 };
@@ -522,6 +540,7 @@ function getCoachingDashboard() {
       const c = coachRowToObj_(rows[i], ssTz);
       if (!c.coachId) continue;
       if (!coachCanManagerSee_(callerEmp, c)) continue;
+      c.audio = coachAudioView_(c, keepDays, nowMs);
       if (c.status === 'void') { voided.push(c); continue; }
       // F(H-1): CreatedAt is stamped in SPACE form ('yyyy-MM-dd HH:mm:ss');
       // parseTimestampMs_ expects the 'T' form and returned null for every row,
@@ -568,6 +587,7 @@ function voidCoaching(coachId, reason) {
     // looking at a badge whose praise is gone.
     const badgeTaken = found.item.severity === 'praise' && awardReviewWithdrawLocked_(found.item.coachId, callerEmp.email);
     const sheet = getOrCreateEmpDocSheet_(COACH_TAB, COACH_HEADERS);
+    sheet.getRange(found.rowIdx, CO.VOIDED_MS + 1).setValue(sheetSafe_(Date.now()));   // 28post Batch D: its recording is timed from here
     sheet.getRange(found.rowIdx, CO.STATUS + 1).setValue(sheetSafe_('void'));
     // F(cycle-8 M-6): the reason (free text plausibly naming a patient/TRX —
     // "logged against wrong patient, TRX 4482…") persists in the team-scoped
@@ -1046,6 +1066,216 @@ function getCoachingImage(coachId) {
     if (r.failed.length) return { error: 'The screenshot could not be read' + (r.headerChanged ? ' — the ' + COACH_IMAGES_TAB + ' tab’s header row was changed.' : '.') };
     return { error: 'The screenshot is not stored.' };
   } catch (err) { return { error: err.message }; }
+}
+
+// ── The optional call recording on a coaching item (28post Batch D, operator
+// 2026-12-30). The manager's browser sends the file in pieces BEFORE the item
+// is logged (coachAudioBegin → coachAudioPart), so an item never names audio
+// that is not whole; an upload no item ever named is removed after two days.
+// The pieces are stored, read and deleted by the QA recordings' own functions
+// (90_qa.js), in a separate ledger under a separate mailbox label.
+function getOrCreateCoachAudioSheet_() { return getOrCreateEmpDocSheet_(COACH_AUDIO_TAB, QA_UPLOAD_PARTS_HEADERS); }
+/** Is this an id coachAudioBegin minted? */
+function coachAudioIsId_(id) { return COACH_AUDIO_KEY_RE.test(String(id == null ? '' : id)); }
+/** PURE (Node-pinned) — an upload's size and id, checked: { fileId, name: '',
+ *  size } or { error }. The file's own name is not asked for: it can carry the
+ *  caller's number. With `needId` the id must be one minted here. */
+function coachAudioMeta_(meta, needId) {
+  const m = meta || {};
+  const size = Number(m.size);
+  if (!isFinite(size) || size <= 0 || size !== Math.floor(size)) return { error: 'The recording is empty.' };
+  if (size > QA_AUDIO_MAX_BYTES) {
+    return { error: 'This recording is ' + Math.round(size / 1048576) + ' MB — over the ' + Math.round(QA_AUDIO_MAX_BYTES / 1048576) + ' MB limit.' };
+  }
+  const id = String(m.fileId == null ? '' : m.fileId).trim();
+  if ((needId || id) && !coachAudioIsId_(id)) return { error: 'This upload was not started here — choose the recording again.' };
+  return { fileId: id, name: '', size: size };
+}
+/** Start (or pick up) a recording for a coaching item. Manager-gated,
+ *  read-only. `meta.fileId`, when given, is the upload an earlier press of Log
+ *  began: `have` lists the pieces already stored. */
+function coachAudioBegin(meta) {
+  try {
+    const emp = getEmployeeInfo_();
+    if (!emp || !emp.isManager) return { success: false, error: 'Manager access required.' };
+    const m = coachAudioMeta_(meta, false);
+    if (m.error) return { success: false, error: m.error };
+    const held = m.fileId ? qaUploadPartsOf_(getOrCreateCoachAudioSheet_(), m.fileId) : { parts: 0, have: {}, size: 0 };
+    const again = held.parts > 0 && held.size === m.size;   // the same file, or the pieces belong to another one
+    return { success: true, fileId: again ? m.fileId : COACH_AUDIO_ID_PREFIX + Utilities.getUuid().replace(/-/g, ''),
+      parts: qaChunkRange_(m.size, 0, QA_AUDIO_CHUNK_BYTES).chunks, partBytes: QA_AUDIO_CHUNK_BYTES,
+      have: again ? Object.keys(held.have).map(Number).sort(function (a, b) { return a - b; }) : [] };
+  } catch (err) { return { success: false, error: err.message }; }
+}
+/** Store ONE piece of a coaching recording. Manager-gated; the checks, the
+ *  mailbox and the lock are audioPartPut_'s. */
+function coachAudioPart(meta, partIndex, b64) {
+  const emp = getEmployeeInfo_();
+  if (!emp || !emp.isManager) return { success: false, error: 'Manager access required.' };
+  try {
+    const m = coachAudioMeta_(meta, true);
+    if (m.error) return { success: false, error: m.error };
+    return audioPartPut_(emp, m, partIndex, b64, getOrCreateCoachAudioSheet_(), COACH_AUDIO_STORE);
+  } catch (err) { return { success: false, error: err.message, fatal: !!(err && err.qaFatal) }; }
+}
+/** May an item name this upload? { key } when every piece is stored and the
+ *  upload is recent (COACH_AUDIO_ATTACH_MS says why), else { error }. */
+function coachAudioReady_(id, nowMs) {
+  const key = String(id == null ? '' : id).trim();
+  if (!coachAudioIsId_(key)) return { error: 'The recording was not sent — press Log again.' };
+  const held = qaUploadPartsOf_(getOrCreateCoachAudioSheet_(), key);
+  if (!held.parts) return { error: 'The recording was not sent — press Log again.' };
+  const short = qaUploadNotWhole_(held, held.size, COACH_AUDIO_STORE);
+  if (short) return { error: short };
+  let newest = 0;
+  Object.keys(held.have).forEach(function (i) { newest = Math.max(newest, held.have[i].addedMs || 0); });
+  if (!(newest > nowMs - COACH_AUDIO_ATTACH_MS)) return { error: 'This recording was sent over a day ago and was never logged. Remove it, choose it again and press Log.' };
+  return { key: key };
+}
+/** Does a coaching item already name this recording? */
+function coachAudioNamed_(sheet, key) {
+  const last = sheet.getLastRow();
+  if (last < 2) return false;
+  return sheet.getRange(2, CO.AUDIO_KEY + 1, last - 1, 1).getValues().some(function (r) { return String(r[0] || '').trim() === key; });
+}
+/** How many days a coaching recording is kept; 0 = for good. */
+function coachAudioKeepDays_() { return audioKeepSetting_('COACH_AUDIO_KEEP_DAYS', CONFIG.COACH_AUDIO_KEEP_DAYS); }
+/** PURE (Node-pinned) — when one item's recording is past its time. The ONE
+ *  rule: the nightly clean-up removes by it and the cards say a date from it.
+ *  null = kept (nobody has acknowledged it, or the setting is 0);
+ *  { unreadable: true } = no readable date, so it is kept; else { endMs }.
+ *  `keepDays` after the rep acknowledged it, or after it was logged for praise,
+ *  which nobody acknowledges; a voided item's, COACH_AUDIO_VOID_DAYS after the
+ *  void, or the setting when that is shorter. */
+function coachAudioEnd_(item, keepDays) {
+  if (!(keepDays > 0)) return null;
+  let from = NaN, days = keepDays;
+  if (item.status === 'void') { from = item.voidedMs > 0 ? item.voidedMs : NaN; days = Math.min(keepDays, COACH_AUDIO_VOID_DAYS); }
+  else if (item.severity === 'praise') from = coachParseTs_(item.createdAt);
+  else if (item.status === 'acknowledged') from = coachParseTs_(item.acknowledgedAt);
+  else return null;
+  if (!(from > 0)) return { unreadable: true };
+  return { endMs: from + days * 86400000 };
+}
+/** What a card says of its recording, or null when it never had one:
+ *  { removed: day } once the clean-up took it; else { days (the setting, 0 =
+ *  for good), waiting (nobody has acknowledged the item yet), day, daysLeft }. */
+function coachAudioView_(item, keepDays, nowMs) {
+  if (!item.audioKey) return null;
+  if (item.audioRemovedMs > 0) {
+    return { removed: Utilities.formatDate(new Date(item.audioRemovedMs), CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE, 'yyyy-MM-dd') };
+  }
+  const e = coachAudioEnd_(item, keepDays);
+  const last = e && !e.unreadable ? audioLastDay_(e.endMs, nowMs) : null;
+  return { days: keepDays, waiting: keepDays > 0 && !e, day: last ? last.day : '', daysLeft: last ? last.daysLeft : null };
+}
+/** Employee-callable, read-only. One piece of a coaching item's recording, for
+ *  exactly who may read the item — the getCoachingImage rule, asked again on
+ *  EVERY piece, so a void stops the rep's playback at the next one. Removed,
+ *  damaged and "none on this item" are different answers (g128). */
+function getCoachingAudioChunk(coachId, chunkIndex) {
+  try {
+    const emp = getEmployeeInfo_();
+    if (!emp) return { error: 'Not authorized.' };
+    const found = findCoachingRow_(coachId);
+    const item = found && found.item;
+    const mine = !!(item && item.empId === emp.id && item.status !== 'void');
+    if (!item || !(mine || coachCanManagerSee_(emp, item))) return { error: 'Coaching item not found.' };
+    if (!item.audioKey) return { error: 'This item has no recording.' };
+    if (item.audioRemovedMs > 0) {
+      return { error: 'This recording was removed on ' + Utilities.formatDate(new Date(item.audioRemovedMs), CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE, 'MMM d, yyyy') +
+        ' by the nightly clean-up. The coaching item itself is kept.', audioRemoved: true };
+    }
+    const sheet = getHrDocsSS_().getSheetByName(COACH_AUDIO_TAB);   // read-only — never provisions
+    const held = sheet ? qaUploadPartsOf_(sheet, item.audioKey) : { parts: 0, have: {} };
+    if (!held.parts) return { error: 'None of this recording is stored any more. The coaching item itself is kept.' };
+    const idx = Number(chunkIndex);
+    if (!isFinite(idx) || idx < 0 || idx !== Math.floor(idx) || idx >= held.parts) return { error: 'Invalid chunk.' };
+    const got = qaUploadPieceRead_(held, idx, held.parts);
+    if (got.error) return { error: got.error + 'Open it again; if it still does not play, the coaching item itself is kept.' };
+    return { success: true, b64: Utilities.base64Encode(got.bytes), chunkIndex: idx, chunks: held.parts, size: held.bytes, mime: held.mime || 'audio/mpeg' };
+  } catch (err) { return { error: err.message }; }
+}
+/** PURE (Node-pinned) — what tonight's clean-up removes. `items` is EVERY
+ *  coaching item (one missing from a partial read would look like an abandoned
+ *  upload) and `partRows` the whole ledger. An item's recording goes by
+ *  coachAudioEnd_; an upload no item names goes once its newest piece is
+ *  `abandonDays` old. Returns { expire: [id], abandoned: [id], unreadable },
+ *  oldest first. */
+function coachAudioCleanupPlan_(items, partRows, nowMs, keepDays, abandonDays) {
+  const newest = {};
+  (partRows || []).forEach(function (r) {
+    const id = String(r[QAU.FILE_ID] || '').trim();
+    if (coachAudioIsId_(id)) newest[id] = Math.max(newest[id] || 0, Number(r[QAU.ADDED_MS]) || 0);
+  });
+  const named = {}, expire = [];
+  let unreadable = 0;
+  (items || []).forEach(function (it) {
+    if (!it.audioKey || !Object.prototype.hasOwnProperty.call(newest, it.audioKey)) return;
+    named[it.audioKey] = true;
+    const e = coachAudioEnd_(it, keepDays);
+    if (!e) return;
+    if (e.unreadable) { unreadable++; return; }
+    if (e.endMs < nowMs) expire.push({ id: it.audioKey, endMs: e.endMs });
+  });
+  expire.sort(function (a, b) { return a.endMs - b.endMs; });
+  const cut = nowMs - (Number(abandonDays) || 0) * 86400000;
+  return { expire: expire.map(function (e) { return e.id; }), unreadable: unreadable,
+    abandoned: Object.keys(newest).filter(function (id) { return !named[id] && newest[id] > 0 && newest[id] < cut; })
+      .sort(function (a, b) { return newest[a] - newest[b]; }) };
+}
+/** The nightly clean-up of coaching recordings (rides the nightly purges, after
+ *  QA's). Removes, for good, the mailbox messages of recordings past their time
+ *  and of uploads no item ever named; the ITEM is never touched beyond its
+ *  AudioRemovedMs stamp. Top-level trigger target, so gated (INV-44). A
+ *  Coaching tab that is missing while recordings are stored is a store that
+ *  could not be read, not a store with no items: it removes nothing and says
+ *  so. Counts-only audit row on every run with an HR store — its heartbeat. */
+function removeExpiredCoachingAudio() {
+  assertManagerCaller_('removeExpiredCoachingAudio');
+  return runAutomationJob_('CoachingAudioCleanup', function () {
+    if (!hrDocsConfigured_()) {
+      Logger.log('removeExpiredCoachingAudio: HR_DOCS_SS_ID not set — nothing stored, nothing to remove.');
+      return { outcome: automationOutcome_('ok') };
+    }
+    const started = Date.now();
+    const keepDays = coachAudioKeepDays_();
+    const ss = getHrDocsSS_();
+    const partSheet = ss.getSheetByName(COACH_AUDIO_TAB);   // read-only — never provisions
+    let unreadable = 0;
+    let r = { done: 0, abandoned: 0, messages: 0, failed: 0, left: 0, elsewhere: 0, elsewhereWhy: '' };
+    if (partSheet && partSheet.getLastRow() >= 2) {
+      if (!ss.getSheetByName(COACH_TAB)) throw new Error('the ' + COACH_TAB + ' tab is missing from the Employee Docs store, so no coaching recording was removed');
+      const sheet = getOrCreateEmpDocSheet_(COACH_TAB, COACH_HEADERS);   // self-heals the header of a tab made before the audio columns
+      const last = sheet.getLastRow(), ssTz = ss.getSpreadsheetTimeZone();
+      const items = last >= 2 ? sheet.getRange(2, 1, last - 1, COACH_HEADERS.length).getValues().map(function (row) { return coachRowToObj_(row, ssTz); }) : [];
+      const partRows = partSheet.getRange(2, 1, partSheet.getLastRow() - 1, QA_UPLOAD_PARTS_HEADERS.length).getValues();
+      const plan = coachAudioCleanupPlan_(items, partRows, started, keepDays, QA_UPLOAD_ABANDON_DAYS);
+      unreadable = plan.unreadable;
+      r = audioCleanupRun_({ partSheet: partSheet, partRows: partRows, label: COACH_AUDIO_LABEL,
+        work: plan.expire.map(function (id) { return { fid: id, kind: 'expired' }; }).concat(plan.abandoned.map(function (id) { return { fid: id, kind: 'abandoned' }; })),
+        maxMsgs: COACH_AUDIO_CLEAN_MAX_MSGS, maxMs: COACH_AUDIO_CLEAN_MAX_MS, started: started,
+        inUse: function (id) { return coachAudioNamed_(sheet, id); },
+        forget: function (w) {
+          audioPartRowsForget_(partSheet, w.fid);
+          if (w.kind !== 'abandoned') coachAudioStampRemoved_(sheet, w.fid, Date.now());
+        } });
+    }
+    writeAuditLog_(_SYSTEM_AUDIT_EMP_, 'CoachingAudioCleanup', '', '', false, 0,
+      'keepDays=' + keepDays + '; recordings=' + r.done + '; abandonedUploads=' + r.abandoned + '; messages=' + r.messages + '; failed=' + r.failed + '; left=' + r.left +
+      (unreadable ? '; noDate=' + unreadable : '') + (r.elsewhere ? '; otherMailbox=' + r.elsewhere : ''));
+    return { outcome: audioCleanupOutcome_(r, 'coaching') };
+  });
+}
+/** Caller holds the lock: the item that names this recording says it is gone.
+ *  The row is found again by the recording's id (rows move). */
+function coachAudioStampRemoved_(sheet, key, nowMs) {
+  const last = sheet.getLastRow();
+  if (last < 2) return;
+  const col = sheet.getRange(2, CO.AUDIO_KEY + 1, last - 1, 1).getValues();
+  for (let i = 0; i < col.length; i++) {
+    if (String(col[i][0] || '').trim() === key) sheet.getRange(i + 2, CO.AUDIO_REMOVED_MS + 1).setValue(sheetSafe_(nowMs));
+  }
 }
 
 // ── K8 — the coaching mail family. EVERY builder here is NARRATIVE-FREE BY

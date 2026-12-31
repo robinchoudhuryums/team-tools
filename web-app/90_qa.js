@@ -2629,14 +2629,16 @@ function qaUploadPartsOf_(sheet, fid) {
  *  is the base64 given (already checked by qaUploadB64Bytes_). The subject and
  *  the attachment's name carry the upload's id and piece number ONLY: a
  *  recording's own file name holds the caller's phone number, and stays in
- *  the QA store. */
-function qaUploadRawMessage_(me, fid, partIndex, parts, mime, b64) {
+ *  the QA store. `store` (28post Batch D) says whose recordings these are — the
+ *  words in the message; QA's when it is not given. */
+function qaUploadRawMessage_(me, fid, partIndex, parts, mime, b64, store) {
+  const st = store || QA_AUDIO_STORE;
   const bd = 'qa_upload_' + fid.slice(4, 20) + '_' + partIndex;
   const fname = fid + '.' + (partIndex + 1) + 'of' + parts + '.part';
-  return ['From: ' + me, 'To: ' + me, 'Subject: QA recording ' + fid + ' - piece ' + (partIndex + 1) + ' of ' + parts, 'MIME-Version: 1.0',
+  return ['From: ' + me, 'To: ' + me, 'Subject: ' + st.subject + ' ' + fid + ' - piece ' + (partIndex + 1) + ' of ' + parts, 'MIME-Version: 1.0',
     'Content-Type: multipart/mixed; boundary="' + bd + '"', '',
     '--' + bd, 'Content-Type: text/plain; charset=UTF-8', '',
-    'A call recording stored by Team Tools for QA review. Do not delete or move it: the QA module plays it from here.', '',
+    st.body, '',
     '--' + bd, 'Content-Type: ' + mime + '; name="' + fname + '"', 'Content-Disposition: attachment; filename="' + fname + '"',
     'Content-Transfer-Encoding: base64', '', String(b64).replace(/(.{76})/g, '$1\r\n'), '--' + bd + '--', ''].join('\r\n');
 }
@@ -2657,11 +2659,12 @@ function qaUploadGmailRefusal_(code, body) {
  *  labelled is stored and plays all the same, so it never fails the upload —
  *  but `labelNote` says why ('' when it was labelled), and the page shows it
  *  beside the recording (FO-26-18: it was a line in the log nobody reads). */
-function qaUploadStorePart_(fid, partIndex, parts, mime, b64) {
+function qaUploadStorePart_(fid, partIndex, parts, mime, b64, store) {
+  const labelName = (store || QA_AUDIO_STORE).label;
   const me = Session.getEffectiveUser().getEmail();
   const resp = UrlFetchApp.fetch('https://gmail.googleapis.com/upload/gmail/v1/users/me/messages?uploadType=media', {
     method: 'post', contentType: 'message/rfc822', muteHttpExceptions: true,
-    payload: qaUploadRawMessage_(me, fid, partIndex, parts, mime, b64),
+    payload: qaUploadRawMessage_(me, fid, partIndex, parts, mime, b64, store),
     headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } });
   const code = resp.getResponseCode();
   if (code < 200 || code >= 300) {
@@ -2675,7 +2678,7 @@ function qaUploadStorePart_(fid, partIndex, parts, mime, b64) {
   const id = String((JSON.parse(resp.getContentText()) || {}).id || '').trim();
   if (!id) throw new Error('The mailbox took the recording but gave no id for it — drop the file again.');
   try {
-    const label = GmailApp.getUserLabelByName(QA_UPLOAD_LABEL) || GmailApp.createLabel(QA_UPLOAD_LABEL);
+    const label = GmailApp.getUserLabelByName(labelName) || GmailApp.createLabel(labelName);
     GmailApp.getMessageById(id).getThread().addLabel(label);
   } catch (e) {
     console.warn('qaUploadStorePart_: could not label ' + id + ' — ' + (e && e.message));
@@ -2696,14 +2699,14 @@ function qaMailboxOwner_() {
  *  would read as "already removed" while the audio sat in the other one. A
  *  piece stored before the column existed names nobody; it is this account's
  *  only when this mailbox has the QA label at all. Returns '' or the reason. */
-function qaMailboxMismatch_(boxes, me, labelHere) {
+function qaMailboxMismatch_(boxes, me, labelHere, labelName) {
   const mine = String(me || '').trim().toLowerCase();
   const named = [];
   (boxes || []).forEach(function (b) { const x = String(b == null ? '' : b).trim().toLowerCase(); if (x && named.indexOf(x) < 0) named.push(x); });
   if (!mine) return 'this run cannot tell which account it is';
   const other = named.filter(function (x) { return x !== mine; });
   if (other.length) return 'stored in the mailbox of ' + other.join(', ') + ', and this run is ' + mine;
-  if (!named.length && !labelHere) return 'stored before the mailbox was recorded, and ' + mine + ' has no ' + QA_UPLOAD_LABEL + ' label';
+  if (!named.length && !labelHere) return 'stored before the mailbox was recorded, and ' + mine + ' has no ' + (labelName || QA_UPLOAD_LABEL) + ' label';
   return '';
 }
 /** Remove one stored piece for good (not to Trash). True when it is gone. */
@@ -2796,28 +2799,37 @@ function qaUploadBegin(meta) {
 function qaUploadPart(meta, partIndex, b64) {
   const emp = getEmployeeInfo_();
   if (!emp || !emp.isManager) return { success: false, error: 'Manager access required.' };
-  let msgId = '';
   try {
     const m = qaUploadMeta_(meta, true);
     if (m.error) return { success: false, error: m.error };
+    return audioPartPut_(emp, m, partIndex, b64, getOrCreateQaUploadPartsSheet_(), QA_AUDIO_STORE);
+  } catch (err) { return { success: false, error: err.message, fatal: !!(err && err.qaFatal) }; }
+}
+/** Store ONE piece of a recording — the shared half of qaUploadPart and
+ *  coachAudioPart (28post Batch D): `m` is the checked { fileId, name, size },
+ *  `sheet` the ledger it is listed in, `store` whose recordings they are. The
+ *  caller owns its gate. */
+function audioPartPut_(emp, m, partIndex, b64, sheet, store) {
+  let msgId = '';
+  try {
     const range = qaChunkRange_(m.size, partIndex, QA_AUDIO_CHUNK_BYTES);
     if (!range) return { success: false, error: 'That piece is not part of this recording.' };
     const idx = Math.floor(Number(partIndex));
     const data = String(b64 == null ? '' : b64);
     if (qaUploadB64Bytes_(data) !== range.end - range.start) {
-      return { success: false, error: 'Piece ' + (idx + 1) + ' of ' + range.chunks + ' did not arrive whole — drop the file again to send it.' };
+      return { success: false, error: 'Piece ' + (idx + 1) + ' of ' + range.chunks + ' did not arrive whole — ' + store.again + ' to send it.' };
     }
-    const sheet = getOrCreateQaUploadPartsSheet_();
     let held = qaUploadPartsOf_(sheet, m.fileId);
     if (held.have[idx]) return { success: true, already: true };
     let mime = held.mime;
     if (idx === 0) {
-      mime = qaUploadAudioKind_(Utilities.base64Decode(data.slice(0, 16)));
-      if (!mime) return { success: false, error: 'This is not an audio file the player takes (MP3, WAV, M4A or OGG).', notAudio: true };
+      const head = Utilities.base64Decode(data.slice(0, 16));
+      mime = qaUploadAudioKind_(head) || (store.webm && audioIsWebm_(head) ? 'audio/webm' : '');
+      if (!mime) return { success: false, error: 'This is not an audio file the player takes (' + store.types + ').', notAudio: true };
     } else if (!mime) {
-      return { success: false, error: 'The first piece of this recording is not stored yet — drop the file again.' };
+      return { success: false, error: 'The first piece of this recording is not stored yet — ' + store.again + '.' };
     }
-    const put = qaUploadStorePart_(m.fileId, idx, range.chunks, mime, data);
+    const put = qaUploadStorePart_(m.fileId, idx, range.chunks, mime, data, store);
     msgId = put.id;
     let twice = false;
     const lock = LockService.getScriptLock();
@@ -2838,6 +2850,12 @@ function qaUploadPart(meta, partIndex, b64) {
     if (msgId) { try { qaUploadDeleteMsg_(msgId); } catch (e) {} }
     return { success: false, error: err.message, fatal: !!(err && err.qaFatal) };
   }
+}
+/** PURE (Node-pinned) — do a file's first bytes open a WebM file? Taken for a
+ *  coaching recording only (a browser's own recorder makes them). */
+function audioIsWebm_(bytes) {
+  const want = [0x1A, 0x45, 0xDF, 0xA3];
+  return want.every(function (w, i) { return !!bytes && i < bytes.length && ((Number(bytes[i]) % 256) + 256) % 256 === w; });
 }
 /** Put a fully stored recording in the queue. Manager-gated, locked. The
  *  agent comes from the extension in the file name through the CDR roster tab,
@@ -2897,14 +2915,15 @@ function qaUploadFinish(meta) {
 }
 /** PURE (Node-pinned) — why the stored pieces of one upload are not the whole
  *  file, or ''. Asked before a recording is added AND before one is put back. */
-function qaUploadNotWhole_(held, size) {
+function qaUploadNotWhole_(held, size, store) {
+  const again = (store || QA_AUDIO_STORE).again;
   const plan = qaChunkRange_(size, 0, QA_AUDIO_CHUNK_BYTES);
   const missing = [];
   for (let i = 0; i < plan.chunks; i++) if (!held.have[i]) missing.push(i + 1);
   if (missing.length) {
-    return 'Piece' + (missing.length === 1 ? ' ' : 's ') + missing.join(', ') + ' of ' + plan.chunks + ' did not arrive — drop the file again to finish it.';
+    return 'Piece' + (missing.length === 1 ? ' ' : 's ') + missing.join(', ') + ' of ' + plan.chunks + ' did not arrive — ' + again + ' to finish it.';
   }
-  if (held.bytes !== size) return 'The stored pieces do not add up to the file (' + held.bytes + ' of ' + size + ' bytes) — drop the file again.';
+  if (held.bytes !== size) return 'The stored pieces do not add up to the file (' + held.bytes + ' of ' + size + ' bytes) — ' + again + '.';
   return '';
 }
 /** One stored piece, read from the mailbox: { bytes }, or { error } — the piece
@@ -3458,14 +3477,16 @@ function qaTakeNext() {
  *  Script Property first, else the CONFIG seed; 0, negative or unreadable is 0
  *  — KEEP, the direction a bad setting must fail in. */
 function qaAudioKeepDays_() {
-  const read = function (prop, seed) {
-    let raw = null;
-    try { raw = PropertiesService.getScriptProperties().getProperty(prop); } catch (e) { raw = null; }
-    const v = parseInt((raw != null && String(raw).trim() !== '') ? raw : (seed || 0), 10);
-    return (isNaN(v) || v < 0) ? 0 : v;
-  };
-  return { reviewed: read('QA_AUDIO_KEEP_REVIEWED_DAYS', CONFIG.QA_AUDIO_KEEP_REVIEWED_DAYS),
-           unreviewed: read('QA_AUDIO_KEEP_UNREVIEWED_DAYS', CONFIG.QA_AUDIO_KEEP_UNREVIEWED_DAYS) };
+  return { reviewed: audioKeepSetting_('QA_AUDIO_KEEP_REVIEWED_DAYS', CONFIG.QA_AUDIO_KEEP_REVIEWED_DAYS),
+           unreviewed: audioKeepSetting_('QA_AUDIO_KEEP_UNREVIEWED_DAYS', CONFIG.QA_AUDIO_KEEP_UNREVIEWED_DAYS) };
+}
+/** One stored-audio window, in days: the Script Property, else the seed; 0,
+ *  negative or unreadable is 0 — keep. */
+function audioKeepSetting_(prop, seed) {
+  let raw = null;
+  try { raw = PropertiesService.getScriptProperties().getProperty(prop); } catch (e) { raw = null; }
+  const v = parseInt((raw != null && String(raw).trim() !== '') ? raw : (seed || 0), 10);
+  return (isNaN(v) || v < 0) ? 0 : v;
 }
 /** PURE (Node-pinned) — X3 (operator 2026-12-28): when one recording's stored
  *  audio is past its time. The ONE rule: the nightly clean-up removes by it and
@@ -3534,14 +3555,20 @@ function qaAudioEndsFor_(row, keep, nowMs) {
   if (Number(row[QAR.AUDIO_REMOVED_MS]) > 0 || Number(row[QAR.DELETED_MS]) > 0) return null;
   const e = qaAudioEnd_(row, keep);
   if (!e || e.unreadable) return null;
+  const last = audioLastDay_(e.endMs, nowMs);
+  return last && { day: last.day, daysLeft: last.daysLeft, days: e.days, from: e.from };
+}
+/** The last whole day audio whose time ends at `endMs` is kept, by the clean-up's
+ *  own hour: { day, daysLeft }, or null when it cannot be worked out. */
+function audioLastDay_(endMs, nowMs) {
   try {
     const tz = CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE;
     const utc = function (ymd) { const p = ymd.split('-'); return Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2])); };
-    const end = Utilities.formatDate(new Date(e.endMs), tz, 'yyyy-MM-dd H').split(' ');
+    const end = Utilities.formatDate(new Date(endMs), tz, 'yyyy-MM-dd H').split(' ');
     const last = utc(end[0]) - (Number(end[1]) <= NIGHTLY_PURGES_HOUR ? 86400000 : 0);
     const left = Math.round((last - utc(Utilities.formatDate(new Date(nowMs), tz, 'yyyy-MM-dd'))) / 86400000);
     if (!isFinite(left)) return null;
-    return { day: new Date(last).toISOString().slice(0, 10), daysLeft: left, days: e.days, from: e.from };
+    return { day: new Date(last).toISOString().slice(0, 10), daysLeft: left };
   } catch (err) { return null; }   // no date is better than a wrong one
 }
 /** PURE (Node-pinned) — what tonight's clean-up removes. `recRows` is the WHOLE
@@ -3597,14 +3624,7 @@ function qaAudioCleanupPlan_(recRows, partRows, nowMs, keep, abandonDays) {
  *  skipped it with a reason of their own, or its review was once marked done
  *  (F51, Cycle 28: a reopened review is not one nobody reviewed). */
 function qaAudioForget_(partSheet, fid, kind, nowMs) {
-  const last = partSheet.getLastRow();
-  if (last >= 2) {
-    const col = partSheet.getRange(2, QAU.FILE_ID + 1, last - 1, 1).getValues();
-    const gone = [];
-    for (let i = 0; i < col.length; i++) if (String(col[i][0] || '').trim() === fid) gone.push(i + 2);
-    if (gone.length && gone.length >= partSheet.getMaxRows() - 1) partSheet.insertRowAfter(partSheet.getMaxRows());
-    contiguousRowRunsDesc_(gone).forEach(function (r) { partSheet.deleteRows(r.start, r.count); });
-  }
+  audioPartRowsForget_(partSheet, fid);
   if (kind === 'abandoned') return;
   const rec = getOrCreateQaRecordingsSheet_();   // self-heals the AudioRemovedMs header on a tab made before it
   const found = qaFindRecordingRow_(rec, fid);
@@ -3623,6 +3643,76 @@ function qaAudioForget_(partSheet, fid, kind, nowMs) {
       rec.getRange(found.rowIdx, QAR.SKIP_REASON + 1).setNumberFormat('@').setValue(sheetText_(QA_AUDIO_EXPIRED_REASON));   // S2: a '@' column
     }
   }
+}
+/** Delete one upload's rows from its ledger. Caller holds the lock; the rows are
+ *  found again by id (rows move). */
+function audioPartRowsForget_(partSheet, fid) {
+  const last = partSheet.getLastRow();
+  if (last < 2) return;
+  const col = partSheet.getRange(2, QAU.FILE_ID + 1, last - 1, 1).getValues();
+  const gone = [];
+  for (let i = 0; i < col.length; i++) if (String(col[i][0] || '').trim() === fid) gone.push(i + 2);
+  if (gone.length && gone.length >= partSheet.getMaxRows() - 1) partSheet.insertRowAfter(partSheet.getMaxRows());
+  contiguousRowRunsDesc_(gone).forEach(function (r) { partSheet.deleteRows(r.start, r.count); });
+}
+/** Remove the stored pieces a clean-up planned — the shared half of the QA and
+ *  the coaching clean-ups (28post Batch D). `o`: partSheet, partRows (the whole
+ *  ledger), work [{ fid, kind }], label (the mailbox label), maxMsgs, maxMs,
+ *  started, inUse(fid) (does something name this upload by now?), forget(w)
+ *  (changes the sheets, under the lock). The messages go OUTSIDE the lock, and
+ *  an item whose messages could not all be removed keeps its rows for the next
+ *  night. Returns the counts. */
+function audioCleanupRun_(o) {
+  const out = { done: 0, abandoned: 0, messages: 0, failed: 0, left: 0, elsewhere: 0, elsewhereWhy: '' };
+  const me = qaMailboxOwner_();
+  let labelHere = null;   // asked once, and only for pieces stored before the Mailbox column
+  const msgsOf = {}, boxesOf = {};
+  o.partRows.forEach(function (r) {
+    const id = String(r[QAU.FILE_ID] || '').trim(), msg = String(r[QAU.MSG_ID] || '').trim();
+    if (id && msg) (msgsOf[id] || (msgsOf[id] = [])).push(msg);
+    if (id) (boxesOf[id] || (boxesOf[id] = [])).push(r[QAU.BOX]);
+  });
+  let budget = o.maxMsgs;
+  o.work.forEach(function (w) {
+    const ids = msgsOf[w.fid] || [];
+    if (ids.length > budget || Date.now() - o.started > o.maxMs) { out.left++; return; }
+    // The pieces must be in THIS account's mailbox — else "not found" here
+    // would be taken for "removed", and the audio would stay where it is.
+    if (labelHere === null && (boxesOf[w.fid] || []).every(function (b) { return !String(b == null ? '' : b).trim(); })) {
+      try { labelHere = !!GmailApp.getUserLabelByName(o.label); } catch (eL) { labelHere = false; }
+    }
+    const wrong = qaMailboxMismatch_(boxesOf[w.fid], me, labelHere, o.label);
+    if (wrong) { out.elsewhere++; out.elsewhereWhy = out.elsewhereWhy || wrong; return; }
+    if (w.kind === 'abandoned') {
+      // An upload picked up again since the tab was read is not abandoned:
+      // its pieces are looked at once more, and so is what names it.
+      const have = qaUploadPartsOf_(o.partSheet, w.fid).have;
+      let newest = 0;
+      Object.keys(have).forEach(function (k) { newest = Math.max(newest, have[k].addedMs || 0); });
+      if (newest >= Date.now() - QA_UPLOAD_ABANDON_DAYS * 86400000) return;
+      if (o.inUse(w.fid)) return;
+    }
+    let allGone = true;
+    ids.forEach(function (id) { budget--; if (qaUploadDeleteMsg_(id)) out.messages++; else allGone = false; });
+    if (!allGone) { out.failed++; return; }
+    const lock = LockService.getScriptLock();
+    lock.waitLock(15000);
+    try { o.forget(w); }
+    finally { lock.releaseLock(); }
+    if (w.kind === 'abandoned') out.abandoned++; else out.done++;
+  });
+  return out;
+}
+/** What a stored-audio clean-up reports of itself: ok, or partial with what is
+ *  still in the mailbox and why. `what` names the audio ("QA", "coaching"). */
+function audioCleanupOutcome_(r, what) {
+  if (!r.failed && !r.left && !r.elsewhere) return automationOutcome_('ok');
+  const bits = [];
+  if (r.elsewhere) bits.push(r.elsewhere + ' recording' + (r.elsewhere === 1 ? ' is' : 's are') + ' not in the mailbox this job runs as (' + r.elsewhereWhy +
+    ') \u2014 the account that deploys the web app must be the one that runs installAutomationTriggers');
+  if (r.failed) bits.push(r.failed + ' recording' + (r.failed === 1 ? '' : 's') + ' could not be removed from the mailbox');
+  if (r.left) bits.push(r.left + ' more ' + (r.left === 1 ? 'is' : 'are') + ' waiting for the next run');
+  return automationOutcome_('partial', 'Stored ' + what + ' audio past its time is still in the mailbox: ' + bits.join('; ') + '. The next nightly run takes it up again.', bits);
 }
 /** The nightly stored-audio clean-up (rides the nightly purges). Removes, for
  *  good, the mailbox messages of dropped-in recordings past their window and
@@ -3648,68 +3738,29 @@ function removeExpiredQaAudio() {
     const ss = getQaSS_();
     const partSheet = ss.getSheetByName(QA_UPLOAD_PARTS_TAB);   // read-only — never provisions
     const recSheet = ss.getSheetByName(QA_RECORDINGS_TAB);
-    let recordings = 0, abandoned = 0, messages = 0, failed = 0, left = 0, unreadable = 0, elsewhere = 0, elsewhereWhy = '';
-    const me = qaMailboxOwner_();
-    let labelHere = null;   // asked once, and only for pieces stored before the Mailbox column
+    let unreadable = 0;
+    let r = { done: 0, abandoned: 0, messages: 0, failed: 0, left: 0, elsewhere: 0, elsewhereWhy: '' };
     if (partSheet && partSheet.getLastRow() >= 2) {
       const partRows = partSheet.getRange(2, 1, partSheet.getLastRow() - 1, QA_UPLOAD_PARTS_HEADERS.length).getValues();
       const recRows = (recSheet && recSheet.getLastRow() >= 2)
         ? recSheet.getRange(2, 1, recSheet.getLastRow() - 1, QA_RECORDINGS_HEADERS.length).getValues() : [];
       const plan = qaAudioCleanupPlan_(recRows, partRows, started, keep, QA_UPLOAD_ABANDON_DAYS);
       unreadable = plan.unreadable;
-      const msgsOf = {}, boxesOf = {};
-      partRows.forEach(function (r) {
-        const id = String(r[QAU.FILE_ID] || '').trim(), msg = String(r[QAU.MSG_ID] || '').trim();
-        if (id && msg) (msgsOf[id] || (msgsOf[id] = [])).push(msg);
-        if (id) (boxesOf[id] || (boxesOf[id] = [])).push(r[QAU.BOX]);
-      });
       const work = plan.expire.map(function (e) { return { fid: e.fileId, kind: e.deleted ? 'deleted' : (e.reviewed ? 'reviewed' : 'unreviewed') }; })
         .concat(plan.abandoned.map(function (id) { return { fid: id, kind: 'abandoned' }; }));
-      let budget = QA_AUDIO_CLEAN_MAX_MSGS;
-      work.forEach(function (w) {
-        const ids = msgsOf[w.fid] || [];
-        if (ids.length > budget || Date.now() - started > QA_AUDIO_CLEAN_MAX_MS) { left++; return; }
-        // The pieces must be in THIS account's mailbox — else "not found" here
-        // would be taken for "removed", and the audio would stay where it is.
-        if (labelHere === null && (boxesOf[w.fid] || []).every(function (b) { return !String(b == null ? '' : b).trim(); })) {
-          try { labelHere = !!GmailApp.getUserLabelByName(QA_UPLOAD_LABEL); } catch (eL) { labelHere = false; }
-        }
-        const wrong = qaMailboxMismatch_(boxesOf[w.fid], me, labelHere);
-        if (wrong) { elsewhere++; elsewhereWhy = elsewhereWhy || wrong; return; }
-        if (w.kind === 'abandoned') {
-          // An upload picked up again since the tab was read is not abandoned:
-          // its pieces are looked at once more, and so is the queue.
-          const have = qaUploadPartsOf_(partSheet, w.fid).have;
-          let newest = 0;
-          Object.keys(have).forEach(function (k) { newest = Math.max(newest, have[k].addedMs || 0); });
-          if (newest >= Date.now() - QA_UPLOAD_ABANDON_DAYS * 86400000) return;
-          // …and a recording that holds its audio by now is in the queue, not abandoned (X4).
-          const inQueue = recSheet ? qaFindRecordingRow_(recSheet, w.fid) : null;
-          if (inQueue && !(Number(inQueue.row[QAR.AUDIO_REMOVED_MS]) > 0)) return;
-        }
-        let allGone = true;
-        ids.forEach(function (id) { budget--; if (qaUploadDeleteMsg_(id)) messages++; else allGone = false; });
-        if (!allGone) { failed++; return; }
-        const lock = LockService.getScriptLock();
-        lock.waitLock(15000);
-        try { qaAudioForget_(partSheet, w.fid, w.kind, Date.now()); }
-        finally { lock.releaseLock(); }
-        if (w.kind === 'abandoned') abandoned++; else recordings++;
-      });
+      r = audioCleanupRun_({ partSheet: partSheet, partRows: partRows, work: work, label: QA_UPLOAD_LABEL,
+        maxMsgs: QA_AUDIO_CLEAN_MAX_MSGS, maxMs: QA_AUDIO_CLEAN_MAX_MS, started: started,
+        inUse: function (fid) {   // a recording that holds its audio by now is in the queue, not abandoned (X4)
+          const inQueue = recSheet ? qaFindRecordingRow_(recSheet, fid) : null;
+          return !!(inQueue && !(Number(inQueue.row[QAR.AUDIO_REMOVED_MS]) > 0));
+        },
+        forget: function (w) { qaAudioForget_(partSheet, w.fid, w.kind, Date.now()); } });
     }
     writeAuditLog_(_SYSTEM_AUDIT_EMP_, 'QaAudioCleanup', '', '', false, 0,
-      'keepReviewedDays=' + keep.reviewed + '; keepUnreviewedDays=' + keep.unreviewed + '; recordings=' + recordings +
-      '; abandonedUploads=' + abandoned + '; messages=' + messages + '; failed=' + failed + '; left=' + left + (unreadable ? '; noDate=' + unreadable : '') + (elsewhere ? '; otherMailbox=' + elsewhere : ''));
-    Logger.log('removeExpiredQaAudio: removed the audio of ' + recordings + ' recording(s) and ' + abandoned + ' abandoned upload(s); ' + failed + ' failed, ' + left + ' left.');
-    if (failed || left || elsewhere) {
-      const bits = [];
-      if (elsewhere) bits.push(elsewhere + ' recording' + (elsewhere === 1 ? ' is' : 's are') + ' not in the mailbox this job runs as (' + elsewhereWhy +
-        ') \u2014 the account that deploys the web app must be the one that runs installAutomationTriggers');
-      if (failed) bits.push(failed + ' recording' + (failed === 1 ? '' : 's') + ' could not be removed from the mailbox');
-      if (left) bits.push(left + ' more ' + (left === 1 ? 'is' : 'are') + ' waiting for the next run');
-      return { outcome: automationOutcome_('partial', 'Stored QA audio past its time is still in the mailbox: ' + bits.join('; ') + '. The next nightly run takes it up again.', bits) };
-    }
-    return { outcome: automationOutcome_('ok') };
+      'keepReviewedDays=' + keep.reviewed + '; keepUnreviewedDays=' + keep.unreviewed + '; recordings=' + r.done +
+      '; abandonedUploads=' + r.abandoned + '; messages=' + r.messages + '; failed=' + r.failed + '; left=' + r.left + (unreadable ? '; noDate=' + unreadable : '') + (r.elsewhere ? '; otherMailbox=' + r.elsewhere : ''));
+    Logger.log('removeExpiredQaAudio: removed the audio of ' + r.done + ' recording(s) and ' + r.abandoned + ' abandoned upload(s); ' + r.failed + ' failed, ' + r.left + ' left.');
+    return { outcome: audioCleanupOutcome_(r, 'QA') };
   });
 }
 /** What to say when a dropped-in recording's audio is gone because the

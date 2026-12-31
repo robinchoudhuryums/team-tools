@@ -2780,28 +2780,28 @@ function runRecAgo(msAgo, notes) {
       { coachId: 'c1', empId: 'E-1088', empName: 'Sam Ortiz', patientTRX: 'TRX-208', severity: 'minor', status: 'open',
         whatHappened: 'Quoted the wrong resupply window to the caller.', whatShould: 'Confirm the 90-day window in the CRM before quoting.',
         createdBy: 'avery@umsupply.com', createdAt: daysAgo(3) + ' 10:00:00', acknowledgedAt: '', ackBy: '',
-        voidReason: '', repResponse: '', followUpAt: '', nudgedAt: '', noteId: 'n-4471', noteDate: daysAgo(3), qaFileId: '', imageKey: 'coachimg-0123456789abcdef01234567', handbook: [{ id: 'man-0-2', anchor: '0.2.1', title: '0.2.1 Before anything else' }, { id: 'man-10-15', anchor: '', title: '10.15 Upgrade fees and the waiver matrix' }],
+        voidReason: '', repResponse: '', followUpAt: '', nudgedAt: '', noteId: 'n-4471', noteDate: daysAgo(3), qaFileId: '', imageKey: 'coachimg-0123456789abcdef01234567', handbook: [{ id: 'man-0-2', anchor: '0.2.1', title: '0.2.1 Before anything else' }, { id: 'man-10-15', anchor: '', title: '10.15 Upgrade fees and the waiver matrix' }], audioKey: 'cau-11111111111111111111111111111111', audioRemovedMs: 0, voidedMs: 0, audio: { days: 90, waiting: true, day: '', daysLeft: null },
         ageDays: 2.4, overdueUnacked: false, followUpDue: false, nudgedToday: false },
       { coachId: 'c2', empId: 'E-1090', empName: 'Leo Kim', patientTRX: 'TRX-311', severity: 'praise', badge: true, status: 'open',
         whatHappened: 'Great de-escalation on a billing dispute.', whatShould: '', createdBy: 'avery@umsupply.com',
         createdAt: daysAgo(6) + ' 15:20:00', acknowledgedAt: '', ackBy: '',
-        voidReason: '', repResponse: '', followUpAt: '', nudgedAt: '', noteId: '', noteDate: '', qaFileId: '', imageKey: '', handbook: [],
+        voidReason: '', repResponse: '', followUpAt: '', nudgedAt: '', noteId: '', noteDate: '', qaFileId: '', imageKey: '', handbook: [], audioKey: 'cau-22222222222222222222222222222222', audioRemovedMs: 0, voidedMs: 0, audio: { days: 90, waiting: false, day: daysAgo(-84), daysLeft: 84 },
         ageDays: 4.1, overdueUnacked: false, followUpDue: false, nudgedToday: false },
       { coachId: 'c3', empId: 'E-1088', empName: 'Sam Ortiz', patientTRX: 'TRX-190', severity: 'critical', status: 'open',
         whatHappened: 'Released a shipment without insurance verification; the claim was denied.', whatShould: 'Verification is a hard gate — never release before the auth is on file.',
         createdBy: 'avery@umsupply.com', createdAt: daysAgo(12) + ' 09:10:00', acknowledgedAt: '', ackBy: '',
-        voidReason: '', repResponse: '', followUpAt: daysAgo(-2), nudgedAt: daysAgo(1) + ' 08:30:00', noteId: 'n-4402', noteDate: daysAgo(12), qaFileId: 'qa-file-1', imageKey: '', handbook: [],
+        voidReason: '', repResponse: '', followUpAt: daysAgo(-2), nudgedAt: daysAgo(1) + ' 08:30:00', noteId: 'n-4402', noteDate: daysAgo(12), qaFileId: 'qa-file-1', imageKey: '', handbook: [], audioKey: '', audioRemovedMs: 0, voidedMs: 0, audio: null,
         ageDays: 8.0, overdueUnacked: true, followUpDue: false, nudgedToday: false },
       { coachId: 'c4', empId: 'E-1042', empName: 'Avery Blake', patientTRX: '', severity: 'major', status: 'acknowledged',
         whatHappened: 'Put a caller on hold for nine minutes without a check-in.', whatShould: 'Check back every two minutes; offer a call-back past five.',
         createdBy: 'avery@umsupply.com', createdAt: daysAgo(9) + ' 13:45:00', acknowledgedAt: daysAgo(7) + ' 09:00:00', ackBy: 'avery@umsupply.com',
-        voidReason: '', repResponse: 'Understood — I will set a two-minute timer on holds.', followUpAt: '', nudgedAt: '', noteId: '', noteDate: '', qaFileId: '', imageKey: '', handbook: [],
+        voidReason: '', repResponse: 'Understood — I will set a two-minute timer on holds.', followUpAt: '', nudgedAt: '', noteId: '', noteDate: '', qaFileId: '', imageKey: '', handbook: [], audioKey: 'cau-44444444444444444444444444444444', audioRemovedMs: 0, voidedMs: 0, audio: { days: 90, waiting: false, day: daysAgo(-5), daysLeft: 5 },
         ageDays: 6.3, overdueUnacked: false, followUpDue: false, nudgedToday: false }],
       voided: [
       { coachId: 'c5', empId: 'E-1090', empName: 'Leo Kim', patientTRX: 'TRX-300', severity: 'minor', status: 'void',
         whatHappened: 'Logged against the wrong patient.', whatShould: '', createdBy: 'avery@umsupply.com',
         createdAt: daysAgo(14) + ' 11:00:00', acknowledgedAt: '', ackBy: '',
-        voidReason: 'Wrong patient — re-logged as a separate item.', repResponse: '', followUpAt: '', nudgedAt: '', noteId: '', noteDate: '', qaFileId: '', imageKey: '', handbook: [] }],
+        voidReason: 'Wrong patient — re-logged as a separate item.', repResponse: '', followUpAt: '', nudgedAt: '', noteId: '', noteDate: '', qaFileId: '', imageKey: '', handbook: [], audioKey: 'cau-55555555555555555555555555555555', audioRemovedMs: 0, voidedMs: Date.now() - 14 * 86400000, audio: { days: 90, waiting: false, day: daysAgo(-16), daysLeft: 16 } }],
       voidedTotal: 1,
       counts: { open: 2, acknowledged: 1, overdueUnacked: 1, praise: 1 },
       reminderDays: 7, businessDayMinutes: 540, todayIso: todayIso,
@@ -2826,15 +2826,15 @@ function runRecAgo(msAgo, notes) {
       { coachId: 'm1', empId: 'E-1042', empName: 'Avery Blake', patientTRX: 'TRX-508', severity: 'major', status: 'open',
         whatHappened: 'Quoted a delivery date the warehouse could not meet.', whatShould: 'Check the carrier ETA in the CRM before committing to a date.',
         createdBy: 'robin@umsupply.com', createdByName: 'Robin Choudhury', createdAt: daysAgo(2) + ' 14:05:00', acknowledgedAt: '', ackBy: '',
-        voidReason: '', repResponse: '', followUpAt: daysAgo(-5), nudgedAt: '', noteId: 'n-4510', noteDate: daysAgo(2), qaFileId: '', imageKey: '', handbook: [{ id: 'man-6-5', anchor: '', title: '6.5 What happens on an in-person delivery' }], ageDays: 1.2 },
+        voidReason: '', repResponse: '', followUpAt: daysAgo(-5), nudgedAt: '', noteId: 'n-4510', noteDate: daysAgo(2), qaFileId: '', imageKey: '', handbook: [{ id: 'man-6-5', anchor: '', title: '6.5 What happens on an in-person delivery' }], audioKey: 'cau-11111111111111111111111111111111', audioRemovedMs: 0, voidedMs: 0, audio: { days: 90, waiting: true, day: '', daysLeft: null }, ageDays: 1.2 },
       { coachId: 'm2', empId: 'E-1042', empName: 'Avery Blake', patientTRX: 'TRX-471', severity: 'praise', badge: true, status: 'open',
         whatHappened: 'Walked a nervous first-time CPAP user through mask fitting with real patience — the follow-up survey called you out by name.', whatShould: '',
         createdBy: 'robin@umsupply.com', createdByName: 'Robin Choudhury', createdAt: daysAgo(5) + ' 16:40:00', acknowledgedAt: '', ackBy: '',
-        voidReason: '', repResponse: '', followUpAt: '', nudgedAt: '', noteId: '', noteDate: '', qaFileId: '', imageKey: '', handbook: [], ageDays: 3.5 },
+        voidReason: '', repResponse: '', followUpAt: '', nudgedAt: '', noteId: '', noteDate: '', qaFileId: '', imageKey: '', handbook: [], audioKey: 'cau-22222222222222222222222222222222', audioRemovedMs: 0, voidedMs: 0, audio: { days: 90, waiting: false, day: daysAgo(-85), daysLeft: 85 }, ageDays: 3.5 },
       { coachId: 'm3', empId: 'E-1042', empName: 'Avery Blake', patientTRX: '', severity: 'minor', status: 'acknowledged',
         whatHappened: 'Missed the callback-number field on two notes in a row.', whatShould: 'The callback number is the first field for a reason — fill it before the narrative.',
         createdBy: 'robin@umsupply.com', createdByName: 'Robin Choudhury', createdAt: daysAgo(40) + ' 09:12:00', acknowledgedAt: daysAgo(39) + ' 10:00:00', ackBy: 'avery@umsupply.com',
-        voidReason: '', repResponse: 'Got it — I moved the number to the top of my template.', followUpAt: '', nudgedAt: '', noteId: '', noteDate: '', qaFileId: '', imageKey: '', handbook: [], ageDays: 28 }],
+        voidReason: '', repResponse: 'Got it — I moved the number to the top of my template.', followUpAt: '', nudgedAt: '', noteId: '', noteDate: '', qaFileId: '', imageKey: '', handbook: [], audioKey: 'cau-33333333333333333333333333333333', audioRemovedMs: Date.now() - 3 * 86400000, voidedMs: 0, audio: { removed: daysAgo(3) }, ageDays: 28 }],
       businessDayMinutes: 540 },
     // ── Batch-7 (cycle 17): the Admin panel scenario. Field names mirror the
     // server return sites (INV-185): getAdminConfig's config bag, the
@@ -3501,6 +3501,9 @@ function runRecAgo(msAgo, notes) {
     // F84 (Cycle 28): a screenshot the viewer can be judged on — 480×270, a page with a field boxed in red.
     // It was a 1×1 PNG, so coaching-shot drew an empty frame and the viewer's sizing was never on camera.
     getCoachingImage: { success: true, dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAeAAAAEOCAMAAABmRDRVAAAAElBMVEX09fcuQFf////L0NgfilzWRUFsmKsCAAACGElEQVR42u3c2w2AMAwEQZ79t4wogSQysTNbAvODzohtV+k2jwCwAAuwAAuwAAswYBUFPgbm4QIWYAEWYMCAAQMGDBiwAAuwAAswYMDVgAVYgAVYgAVYgAELsABrVmBJkiRJkiRJkiRJ0jodShlgwIABC7AAC7AACzBgwIAFWIAFWIAFGDBgwAIswMoDfCokwIABAwYMGDBgARZgzQEsS5YAC7AACzBgwIAFWIAFWIAFWIABOxf+ffIDDBgwYMCAAQMWYMCAARs6BFiAAQMGLMDKBXyrK8CAAQMGDLgH2OtLW4ABAwYMGPAIYEfA773PLvL8CBgwYMACLMCAAQMGDNjQYegADBgVYAEGDBjwP8DyTZYAAwYMOB5YeQIMGDBg1QT2SxXAgAEDBgwYMGDAgAEDBrwSsAALsAALsAADBgxYgAVYgAVYgAUYsHNh5vMjYMCAAQuwAAMGDBgwYEOHoQMwYAEWYAEWYAEGDBiwAAuwAAuwIoCd+eb/RQtgwIABCzBgwIABAwYM2NBh6AAMWIAFWIAFWIABAwYswAIswAKsCOArIMfHvvMjYMCAAQMGDBgwYMCAAQPOBWyqKD50IAIswIABAwYMGDBgwIABAxZgAQbsozvAKgzsRAcYMGDAgAEDBgwYMGDAgA0dAizAAizAAgwYMGABFmABFmABBgwYsAALsAArBliSJEmSJEmSJEmSJEmS1NQDzj5tJvcDmpUAAAAASUVORK5CYII=' },
+    // 28post Batch D — sending a coaching recording, and playing one (the QA tone).
+    coachAudioBegin: { success: true, fileId: 'cau-0123456789abcdef0123456789abcdef', parts: 5, partBytes: 3145728, have: [] },
+    coachAudioPart: { success: true },
     logOneOnOne: { success: true, id: 'oo-new', date: todayIso },
     voidOneOnOne: { success: true },
     setOneOnOneCadence: { success: true, cadenceDays: 14 },
@@ -3546,6 +3549,7 @@ function runRecAgo(msAgo, notes) {
   // reviewer one (both delegate to qaAudioChunkFor_ server-side — INV-185),
   // so the fixture is an alias of the real WAV chunk above.
   FIXTURES.getMyQaReviewAudioChunk = FIXTURES.qaGetAudioChunk;
+  FIXTURES.getCoachingAudioChunk = FIXTURES.qaGetAudioChunk;   // 28post Batch D
   // X3 — the populated Team Metrics payload lives beside FIXTURES, not in it
   // (it is not an RPC); getTeamMetrics serves a copy of it for a past range.
   var TEAM_METRICS_POP_ = FIXTURES._teamMetricsPopulated;

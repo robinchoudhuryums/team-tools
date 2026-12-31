@@ -7299,6 +7299,70 @@
     "warmCdrMetricsCache"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-31",
+   "why": "28post Batch D: a call recording on a coaching item; the pieces' put, read and clean-up shared with QA",
+   "added": [
+    "COACH_AUDIO_ATTACH_MS",
+    "COACH_AUDIO_CLEAN_MAX_MS",
+    "COACH_AUDIO_CLEAN_MAX_MSGS",
+    "COACH_AUDIO_ID_PREFIX",
+    "COACH_AUDIO_KEY_RE",
+    "COACH_AUDIO_LABEL",
+    "COACH_AUDIO_STORE",
+    "COACH_AUDIO_TAB",
+    "COACH_AUDIO_VOID_DAYS",
+    "QA_AUDIO_STORE",
+    "audioCleanupOutcome_",
+    "audioCleanupRun_",
+    "audioIsWebm_",
+    "audioKeepSetting_",
+    "audioLastDay_",
+    "audioPartPut_",
+    "audioPartRowsForget_",
+    "coachAudioBegin",
+    "coachAudioCleanupPlan_",
+    "coachAudioEnd_",
+    "coachAudioIsId_",
+    "coachAudioKeepDays_",
+    "coachAudioMeta_",
+    "coachAudioNamed_",
+    "coachAudioPart",
+    "coachAudioReady_",
+    "coachAudioStampRemoved_",
+    "coachAudioView_",
+    "getCoachingAudioChunk",
+    "getOrCreateCoachAudioSheet_",
+    "removeExpiredCoachingAudio"
+   ],
+   "removed": [],
+   "changed": [
+    "AUTOMATION_AUDIT_ACTIONS",
+    "AUTOMATION_JOB_CHECKS",
+    "CO",
+    "COACH_HEADERS",
+    "CONFIG",
+    "TRIGGER_GROUPS",
+    "TRIGGER_HANDLER_JOB_KEYS",
+    "TRIGGER_RUNS_AS_DEPLOYER",
+    "coachRowToObj_",
+    "createCoaching",
+    "getCoachingDashboard",
+    "getMyCoaching",
+    "installAutomationTriggers",
+    "qaAudioEndsFor_",
+    "qaAudioForget_",
+    "qaAudioKeepDays_",
+    "qaMailboxMismatch_",
+    "qaUploadNotWhole_",
+    "qaUploadPart",
+    "qaUploadRawMessage_",
+    "qaUploadStorePart_",
+    "removeExpiredQaAudio",
+    "voidCoaching"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -7486,7 +7550,7 @@
   "AUTOMATION_AUDIT_ACTIONS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "b77e0a1d03e0410d"
+   "sha": "590fe63ff2998ea0"
   },
   "AUTOMATION_ERROR_LABELS": {
    "file": "00_config.js",
@@ -7501,7 +7565,7 @@
   "AUTOMATION_JOB_CHECKS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "0dcae457c1b637f6"
+   "sha": "a1a985ff23494ebf"
   },
   "AUTOMATION_OUTCOME_SKIPPED_MAX": {
    "file": "00_config.js",
@@ -8096,7 +8160,52 @@
   "CO": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "078acf0bcb41ea6e"
+   "sha": "4e49705dab1c926a"
+  },
+  "COACH_AUDIO_ATTACH_MS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "c411bad02a7a859a"
+  },
+  "COACH_AUDIO_CLEAN_MAX_MS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "8d775b8bd133cf16"
+  },
+  "COACH_AUDIO_CLEAN_MAX_MSGS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "1852028edc6ed999"
+  },
+  "COACH_AUDIO_ID_PREFIX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "9da1cd9ae949a142"
+  },
+  "COACH_AUDIO_KEY_RE": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "8223ef823b346eea"
+  },
+  "COACH_AUDIO_LABEL": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "a7e6b8a8b17d2caf"
+  },
+  "COACH_AUDIO_STORE": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "00a657255e305c97"
+  },
+  "COACH_AUDIO_TAB": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "d28aa849335309a3"
+  },
+  "COACH_AUDIO_VOID_DAYS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "87a1ac66c1f65ab8"
   },
   "COACH_CADENCE_MAX": {
    "file": "00_config.js",
@@ -8111,7 +8220,7 @@
   "COACH_HEADERS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "f7ca0d45471ecbd9"
+   "sha": "d10c4b8b89f99e71"
   },
   "COACH_IMAGES_TAB": {
    "file": "00_config.js",
@@ -8211,7 +8320,7 @@
   "CONFIG": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "bd5522c45b3fdbda"
+   "sha": "f5eaba3f1e6b278f"
   },
   "CSRT": {
    "file": "00_config.js",
@@ -10468,6 +10577,11 @@
    "kind": "const",
    "sha": "9a9f9566ea28b8ab"
   },
+  "QA_AUDIO_STORE": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "1cc1a37f5952ade5"
+  },
   "QA_BULK_AGENT_MAX": {
    "file": "00_config.js",
    "kind": "const",
@@ -11211,17 +11325,17 @@
   "TRIGGER_GROUPS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "c2e99f22b670bb18"
+   "sha": "2670ac404b4ee7c8"
   },
   "TRIGGER_HANDLER_JOB_KEYS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "115dc5c22a271edc"
+   "sha": "7d09df8e6b85e441"
   },
   "TRIGGER_RUNS_AS_DEPLOYER": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "a6e0f780d76bd283"
+   "sha": "e794aaf9b2fbcf3b"
   },
   "TS_ARCHIVE_REACH_CACHE_KEY": {
    "file": "00_config.js",
@@ -11982,6 +12096,41 @@
    "file": "51_spanish.js",
    "kind": "function",
    "sha": "877972a9530791bb"
+  },
+  "audioCleanupOutcome_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "348a440e40a3facb"
+  },
+  "audioCleanupRun_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "e19616f323cc43e9"
+  },
+  "audioIsWebm_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "a99a0a9da79862ea"
+  },
+  "audioKeepSetting_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "fbc22b8deb595ff2"
+  },
+  "audioLastDay_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "df9cca720f72ba78"
+  },
+  "audioPartPut_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "dc9a21c28208ec01"
+  },
+  "audioPartRowsForget_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "697897d9dfca1e92"
   },
   "auditRowObj_": {
    "file": "10_core.js",
@@ -13063,6 +13212,61 @@
    "kind": "function",
    "sha": "5ae0405ffc8890a6"
   },
+  "coachAudioBegin": {
+   "file": "82_coaching.js",
+   "kind": "function",
+   "sha": "472bc1cf19aba320"
+  },
+  "coachAudioCleanupPlan_": {
+   "file": "82_coaching.js",
+   "kind": "function",
+   "sha": "3a228451e0ed1143"
+  },
+  "coachAudioEnd_": {
+   "file": "82_coaching.js",
+   "kind": "function",
+   "sha": "113a09cbb37e56c9"
+  },
+  "coachAudioIsId_": {
+   "file": "82_coaching.js",
+   "kind": "function",
+   "sha": "51c8ef66e6592651"
+  },
+  "coachAudioKeepDays_": {
+   "file": "82_coaching.js",
+   "kind": "function",
+   "sha": "b080bdaed6853ffb"
+  },
+  "coachAudioMeta_": {
+   "file": "82_coaching.js",
+   "kind": "function",
+   "sha": "409c66fc5611c7d1"
+  },
+  "coachAudioNamed_": {
+   "file": "82_coaching.js",
+   "kind": "function",
+   "sha": "2236988c93727a1e"
+  },
+  "coachAudioPart": {
+   "file": "82_coaching.js",
+   "kind": "function",
+   "sha": "40581517fbba4eb9"
+  },
+  "coachAudioReady_": {
+   "file": "82_coaching.js",
+   "kind": "function",
+   "sha": "56a71e029161ac0b"
+  },
+  "coachAudioStampRemoved_": {
+   "file": "82_coaching.js",
+   "kind": "function",
+   "sha": "4e0a58a142f53fc1"
+  },
+  "coachAudioView_": {
+   "file": "82_coaching.js",
+   "kind": "function",
+   "sha": "09ae0a6105573aaa"
+  },
   "coachBizOpts_": {
    "file": "82_coaching.js",
    "kind": "function",
@@ -13231,7 +13435,7 @@
   "coachRowToObj_": {
    "file": "82_coaching.js",
    "kind": "function",
-   "sha": "4cf6f5b1fc4020aa"
+   "sha": "0018b3d9b65ffbf3"
   },
   "coachSendMail_": {
    "file": "82_coaching.js",
@@ -13351,7 +13555,7 @@
   "createCoaching": {
    "file": "82_coaching.js",
    "kind": "function",
-   "sha": "2b0a2527cf59807a"
+   "sha": "808bdb03d99050ad"
   },
   "createFormToken": {
    "file": "61_forms.js",
@@ -14833,10 +15037,15 @@
    "kind": "function",
    "sha": "7d4e171a847a1c61"
   },
+  "getCoachingAudioChunk": {
+   "file": "82_coaching.js",
+   "kind": "function",
+   "sha": "5b55880240abf9d4"
+  },
   "getCoachingDashboard": {
    "file": "82_coaching.js",
    "kind": "function",
-   "sha": "40680d9407b14afe"
+   "sha": "74c477a7c0fdf3a4"
   },
   "getCoachingImage": {
    "file": "82_coaching.js",
@@ -15201,7 +15410,7 @@
   "getMyCoaching": {
    "file": "82_coaching.js",
    "kind": "function",
-   "sha": "53341cbd18286d5f"
+   "sha": "f33941d5d36d37dd"
   },
   "getMyDayBreaks": {
    "file": "20_timeclock.js",
@@ -15362,6 +15571,11 @@
    "file": "10_core.js",
    "kind": "function",
    "sha": "c55ec5b69434238d"
+  },
+  "getOrCreateCoachAudioSheet_": {
+   "file": "82_coaching.js",
+   "kind": "function",
+   "sha": "ac8e114954f716e3"
   },
   "getOrCreateDeptCommentsSheet_": {
    "file": "50_deptrequests.js",
@@ -15996,7 +16210,7 @@
   "installAutomationTriggers": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "cab3870ea0705a0b"
+   "sha": "74c9522b38c8ee0d"
   },
   "instanceLabel_": {
    "file": "10_core.js",
@@ -18516,17 +18730,17 @@
   "qaAudioEndsFor_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "daeee22acfbb48e4"
+   "sha": "cf232a7904bbe85e"
   },
   "qaAudioForget_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "9905ac220371444c"
+   "sha": "3bd4d7fa71672a41"
   },
   "qaAudioKeepDays_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "12f085ceb62c9dfd"
+   "sha": "38528a9c4b7140a5"
   },
   "qaAudioRemovedNote_": {
    "file": "90_qa.js",
@@ -18696,7 +18910,7 @@
   "qaMailboxMismatch_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "b90dbad4cb829ef7"
+   "sha": "34beada98a806ab5"
   },
   "qaMailboxOwner_": {
    "file": "90_qa.js",
@@ -19081,12 +19295,12 @@
   "qaUploadNotWhole_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "4847b291b32e8708"
+   "sha": "3cb258d86cbe1ded"
   },
   "qaUploadPart": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "53bc52029e2075f3"
+   "sha": "03babaf9ca3b830f"
   },
   "qaUploadPartsOf_": {
    "file": "90_qa.js",
@@ -19101,7 +19315,7 @@
   "qaUploadRawMessage_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "cf5aaa6fd1699f2d"
+   "sha": "d4ea9c33567d46c8"
   },
   "qaUploadResolveAgent_": {
    "file": "90_qa.js",
@@ -19111,7 +19325,7 @@
   "qaUploadStorePart_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "f45a9724b81c8064"
+   "sha": "fd0f19392ffc19a1"
   },
   "qaUploadSwap_": {
    "file": "90_qa.js",
@@ -19288,10 +19502,15 @@
    "kind": "function",
    "sha": "f0ed57dc339737f6"
   },
+  "removeExpiredCoachingAudio": {
+   "file": "82_coaching.js",
+   "kind": "function",
+   "sha": "053e0608e8ed65f9"
+  },
   "removeExpiredQaAudio": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "0a8541b354575e07"
+   "sha": "06d0d75fd1df62c9"
   },
   "renameCallNoteTag": {
    "file": "30_callnotes.js",
@@ -20896,7 +21115,7 @@
   "voidCoaching": {
    "file": "82_coaching.js",
    "kind": "function",
-   "sha": "190f6eca3d5e250e"
+   "sha": "8b460f61aefbf46c"
   },
   "voidDoc": {
    "file": "81_empdocs.js",

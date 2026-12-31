@@ -204,6 +204,11 @@ const B8_PICK = "coachOpenDrawer_(null); document.getElementById('coach-hb-q').v
 // 28post Batch 10: the managers' summary in view; the past winners unfolded.
 const B10_SUMMARY = "document.getElementById('m-badge-sum').scrollIntoView({ block: 'center' })";
 const B10_PAST = "var p = document.querySelector('#dash-w-badges .aw-past'); p.open = true; p.scrollIntoView({ block: 'center' })";
+// 28post Batch D: a call recording in the coaching composer — chosen (a real one-second tone), and being sent.
+const BD_WAV = "(function () { var n = 8000, u = new Uint8Array(44 + n), v = new DataView(u.buffer), w = function (o, t) { for (var i = 0; i < t.length; i++) u[o + i] = t.charCodeAt(i); };"
+  + " w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true); u.fill(128, 44); return new File([u], 'users.359.1795638228234-+15550100123-x359u1.wav', { type: 'audio/wav' }); })()";
+const BD_PICK = "coachOpenDrawer_(null); coachAudFile_(" + BD_WAV + "); setTimeout(function () { document.getElementById('coach-aud-slot').scrollIntoView({ block: 'center' }); }, 300)";
+const BD_SEND = "coachOpenDrawer_(null); coachAudFile_(" + BD_WAV + "); setTimeout(function () { COACH_SENDING = true; COACH_DRAWER.aud.parts = 5; COACH_DRAWER.aud.done = 2; coachAudPaint_(); document.getElementById('coach-aud-slot').scrollIntoView({ block: 'center' }); }, 300)";
 // 28post Batch 9: Log coaching on Praise, the badge ticked.
 const B9_PRAISE = "coachOpenDrawer_(null); coachSetKind_('praise'); document.getElementById('coach-badge').checked = true;"
   + " document.getElementById('coach-badge-wrap').scrollIntoView({ block: 'center' })";
@@ -573,6 +578,14 @@ const SCENARIOS = [
   ['badges-past-dark-mobile',  { tool: 'timeClock', tab: 'clock' }, MOBILE, 'dark', '', B10_PAST],
   ['coaching-praise-badge-light-wide', { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '', B9_PRAISE],
   ['coaching-praise-badge-dark-mobile', { tool: 'develop', tab: 'coaching' }, MOBILE, 'dark', '', B9_PRAISE],
+  // 28post Batch D (operator 2026-12-30): the composer's recording slot chosen and sending, one from a QA review, and the player.
+  ['coaching-rec-light-wide',   { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '', BD_PICK],
+  ['coaching-rec-dark-mobile',  { tool: 'develop', tab: 'coaching' }, MOBILE, 'dark', '', BD_PICK],
+  ['coaching-rec-send-light-wide', { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '', BD_SEND],
+  ['coaching-rec-send-dark-wide', { tool: 'develop', tab: 'coaching' }, WIDE, 'dark', '', BD_SEND],
+  ['coaching-rec-qa-light-wide', { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '', "coachOpenDrawer_({ qaFileId: 'qa-file-1' }); setTimeout(function () { document.getElementById('coach-aud-slot').scrollIntoView({ block: 'center' }); }, 300)"],
+  ['coaching-rec-play-light-wide', { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '', "coachOpenAudio_('c1')"],
+  ['coaching-rec-play-dark-mobile', { tool: 'develop', tab: 'coaching' }, MOBILE, 'dark', '', "coachOpenAudio_('c1')"],
   ['coaching-shot-light-wide',   { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '', "coachOpenImage_('c1')"],
   // Batch H (operator 2026-11-02): a PDF document — signing it with its boxes (wide and phone), its
   // certificate, and the manager drawing a box on a chosen PDF (the post hook feeds the fixture PDF in).

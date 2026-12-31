@@ -1910,6 +1910,7 @@ function _registerIntegrationB_() {
   _integrationTest('triggerGate_runDailyChecks_nonManagerThrows', test_triggerGate_runDailyChecks_nonManagerThrows);
   _integrationTest('triggerGate_qaReviewPurge_nonManagerThrows',    test_triggerGate_qaReviewPurge_nonManagerThrows);
   _integrationTest('triggerGate_qaAudioCleanup_nonManagerThrows',   test_triggerGate_qaAudioCleanup_nonManagerThrows);
+  _integrationTest('triggerGate_coachingAudioCleanup_nonManagerThrows', test_triggerGate_coachingAudioCleanup_nonManagerThrows);
   _integrationTest('triggerGate_coachingRecap_nonManagerThrows',    test_triggerGate_coachingRecap_nonManagerThrows);
   _integrationTest('triggerGate_diagnosticsPurge_nonManagerThrows', test_triggerGate_diagnosticsPurge_nonManagerThrows);
   _integrationTest('triggerGate_spanishAutoAssign_nonManagerThrows', test_triggerGate_spanishAutoAssign_nonManagerThrows);
@@ -5703,6 +5704,13 @@ function test_triggerGate_qaAudioCleanup_nonManagerThrows() {
   }, 'manager access required');
 }
 
+function test_triggerGate_coachingAudioCleanup_nonManagerThrows() {
+  _assertSuiteCaller_();
+  _assertThrows(function () {
+    _asUser(_TEST_INDIA_EMAIL, function () { removeExpiredCoachingAudio(); });
+  }, 'manager access required');
+}
+
 // Design handoff PR 4 (K8) — the weekly agent recap is a trigger handler
 // reachable via google.script.run, so it carries the MANAGER_EMAILS gate.
 function test_triggerGate_coachingRecap_nonManagerThrows() {
@@ -7171,6 +7179,9 @@ function test_managerGates_rejectNonManager() {
     // Batch F — the 1-on-1 log and cadence are manager-gated (team-scoped beyond the gate).
     ['logOneOnOne',                    function () { return logOneOnOne(_TEST_INDIA_ID, '2026-01-05', 'gate'); }],
     ['voidOneOnOne',                   function () { return voidOneOnOne('no-such-1on1'); }],
+    // 28post Batch D — a call recording for a coaching item: refused before any read or write.
+    ['coachAudioBegin',                function () { return coachAudioBegin({ size: 10 }); }],
+    ['coachAudioPart',                 function () { return coachAudioPart({ size: 10, fileId: 'cau-00000000000000000000000000000000' }, 0, 'AAAA'); }],
     ['setOneOnOneCadence',             function () { return setOneOnOneCadence(14); }],
     // Design handoff PR 5 (Q4) — exemptions are a MANAGER decision (a QA
     // member reviews; a manager decides who may skip a period).
