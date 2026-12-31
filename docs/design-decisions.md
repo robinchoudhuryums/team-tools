@@ -6434,13 +6434,13 @@ pick them up without re-deriving the context.
   ledger (`kbImageTabLedger_`) and reader (`kbImageTabServe_`) serve them
   unchanged — the title, summary and sections ride trailing columns because
   the `ManualMeta` cell, the obvious home, is at 42,000 of its 45,000
-  characters. The viewer loads pdf.js 3.11.174 from cdnjs only when a form is
+  characters. The viewer loads pdf.js 3.11.174 from a CDN only when a form is
   first opened, and loads its worker code as a plain script so it runs on the
   page's thread: the Apps Script sandbox cannot start a Worker from another
   origin. `isEvalSupported: false` keeps a PDF's font code from being
   evaluated. Download is a blob link; the page cannot tell when the sandbox
   blocks it, so its message says what to do if nothing arrives. The visual
-  harness serves the same pdf.js build from `node_modules` in place of cdnjs.
+  harness serves the same pdf.js build from `node_modules` in place of the CDN.
   **Alternatives rejected:** the browser's own PDF viewer in an iframe
   (Chrome will not run it inside a sandboxed frame); pdf.js inlined into the
   page (a megabyte on every visit for a page most readers never open);
@@ -8987,6 +8987,51 @@ pick them up without re-deriving the context.
     deletes a row from either list, so a lost one was always a person's edit.
     **What it cannot see:** a recording added and lost before its first
     2 am run, which was never marked.
+- <a id="p28-fo4"></a>**28post follow-ons Batch 4: neither Medicare nor Medicaid is read as the other's misspelling; an import says how each column will be shown; a document's image named by its address is never "verified"; the PDF and card libraries come from the npm mirrors first (FO-28-100, -2, -3, -5, -37, -38, -54, -58; FO-26-14, -71, -79; 2026-12-31).**
+  - **Two program names are never typos of each other.** They are two letters
+    apart, and the only protection was "a word the loaded tables know": with one
+    of the two tables missing, "medicare" was searched as "medicaid". They are
+    now named (`INS_PAYOR_PROGRAM_WORDS`). A real misspelling is settled by its
+    consonants: "medicade" is one letter from "medicare" and two from
+    "medicaid", and it is Medicaid. **Rejected:** raising the letter limit,
+    which would lose the misspellings the step exists for. Its cost was measured
+    on made-up tables of 2,900 rows (13 to 21 ms); the operator's own tables are
+    not in the repository, so it was not measured on them.
+  - **The preview lists every column by how it will be shown.** A column's role
+    comes from its header alone, and nothing said what it was. One function,
+    `insPayorColRole_`, now decides it for the cards and the preview. A column
+    whose cells are mostly item answers under a header that is no code is also a
+    warning. The app still does not guess a role from the cells: a wrong guess
+    would colour a fact as an acceptance.
+  - **An uncovered image is a check not made, never tampering.** The issue has
+    refused an image named by its web address since cycle 26 F44, and older
+    documents may hold one. The text still matches its hash, so it is `unchecked`
+    with its own reason. The reader keeps its own note for the image, so it does
+    not say "no signature hash on record", which would be wrong. A template with
+    such an image is refused when it is saved, not when someone uses it, and the
+    issue form's Preview no longer asks for it.
+  - **An order entered by hand says its delivery area was not checked.** The app
+    has no item to look up for it, and said only that the price was not the
+    sheet's. It is a sentence, not a block: the operator's gate (FO-28-1) is for
+    orders from the sheet.
+  - **The npm mirrors come first.** The pinned checksums are the npm packages'
+    files. jsDelivr and unpkg serve those; cdnjs keeps its own copy, which nobody
+    had compared, so it is last. pdf-lib and the card reader now have a second
+    source, and pdf-lib goes through the PDF viewer's checked loader, which has
+    the time limit it lacked. The npm files were hashed here and match; the CDNs
+    themselves cannot be reached from the build container.
+  - **A stored picture is drawn by the browser before pdf-lib reads it.**
+    pdf-lib never returns from a PNG whose data is cut short, even when every
+    checksum in the file is right, and the page stops with it. `edWholePng_`
+    redraws the picture and hands over the fresh one. A logo that cannot be read
+    is left out; a signature that cannot be read stops the copy and says so.
+  - **A marker inside a fenced block is text,** by the article reader's own rule
+    for what a fence is.
+  - **Looked at and left:** the import's fingerprint of the table it replaces
+    costs 37 ms on 5,000 rows of 60 columns (FO-28-54; reading the sheet itself
+    was not timed). The "checkbox with no handles" in the box editor is the PDF's
+    own checkbox, which is never offered as a box (FO-28-58); the names that ran
+    out of small boxes were real and now stay inside.
 
 - <a id="p26-r8"></a>**26post R8: the missed clock-out alert in the managers' morning, the handbook's reminders on workdays, assignment → resolution time for managers, a member's first name in a thank-you, a Q43 entry that is not neurological offered out, and Sync from Drive only where it can run (operator 2026-12-03 — FO-26-32, -31, -36, -46, -21 and the Spanish courtesy names).**
   - **The alert's hour is the managers' (FO-26-32).** `sendDailyMissedPunchAlerts`
@@ -9443,7 +9488,8 @@ pick them up without re-deriving the context.
     cannot start a worker from another origin (the HB4.1 pdf.js posture), so
     ONNX Runtime runs single-threaded on the page. Its script, its WebAssembly
     and loader, the two models and the dictionary (~30 MB, first press only —
-    the browser keeps them) come from jsDelivr at pinned versions, and each is
+    the browser keeps them) come from jsDelivr (unpkg when it cannot answer —
+    FO-26-71) at pinned versions, and each is
     checked against a SHA-256 in the code before it is used: the runtime is
     injected from the checked bytes, the WebAssembly is handed over as checked
     bytes, and a file that does not match is refused. A failed load is not

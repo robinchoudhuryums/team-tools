@@ -1184,7 +1184,8 @@ WAV, M4A, OGG or WebM, up to 40 MB, chosen or dropped anywhere on the drawer, pl
 Log sends it first, in parts, with a Stop; only then is the item logged. A **Recording** chip on the card plays it, for the rep
 (not once voided) and the managers who can see the item. The card says how long it is kept: 90 days after the rep acknowledges
 it, 90 after praise is logged, 30 after a void, never removed while unacknowledged. An item opened from a QA review links to
-that recording instead (INV-639) — see [p28-bd](design-decisions.md#p28-bd).
+that recording instead (INV-639) — see [p28-bd](design-decisions.md#p28-bd). A praise card shows the same link chips as a coaching
+card: call note, QA review (managers only), screenshot, recording (FO-28-100).
 
 **28post Batch 9 (operator 2026-12-22):** Praise has a tick box, **Give the Positive review badge**, for a rep a customer
 named in a review. The team sees the badge and the month; what the manager wrote stays between the rep and managers. The

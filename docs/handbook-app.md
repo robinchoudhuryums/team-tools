@@ -321,7 +321,7 @@ plans and quizzes are cards ("Reaches N people", or nobody while archived).
 - **The page.** **Forms** in the contents lists them, each linking to the
   published sections that name it; the bar above those sections offers
   **Open the form**. Open draws every page in a viewer with pdf.js 3.11.174,
-  loaded from cdnjs only when a form is first opened, run on the page's own
+  loaded from a CDN only when a form is first opened, run on the page's own
   thread (the sandbox cannot start a worker from another origin) and never
   evaluating a PDF's font code. **Download** saves the PDF under its title; the
   Apps Script page's sandbox may block a download without a word, so the
@@ -528,7 +528,7 @@ reader or its server readers ships in **both** projects — Team Tools with
 | "Not saved: …" (a toast) | A profile or team action was refused, and why |
 | "The forms could not be loaded: The form library could not be read …" (Forms) | The `ManualFiles` tab's header row was edited — re-import the handbook to rewrite it |
 | "That form is not in the library — it may have been removed at the last import." | The form was dropped from `manual/data/forms.json`; reload the page |
-| "The viewer could not load in this browser. Use Download …" | pdf.js could not be fetched from cdnjs (blocked or offline); Download still works |
+| "The viewer could not load in this browser. Use Download …" | pdf.js could not be fetched from any of its three sources (blocked or offline); Download still works |
 | "Downloading … If nothing arrives, this browser blocked it …" | The sandbox may block the download without a word — open the form in the viewer |
 
 A publish in Team Tools reaches the app within five minutes (its caches are its

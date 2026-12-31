@@ -6147,7 +6147,8 @@ asserts it stays; the mutation bites.
   against the hash pinned in the source (`ED_PDFJS_FILES` / `HB_PDFJS_FILES`
   — the installed `pdfjs-dist` files', which a pure pin recomputes), and
   runs only bytes that match; a source that fails, times out or serves
-  something else is passed over for the next (cdnjs, then jsDelivr). An
+  something else is passed over for the next (jsDelivr, unpkg, then cdnjs —
+  the npm package's own mirrors first, since FO-26-71). An
   `integrity` attribute was not used: a script tag gives one source and no
   second try. Upgrading pdf.js means changing the version AND both hashes;
   the F56 pin fails until they agree with `node_modules`. Verify: the F56

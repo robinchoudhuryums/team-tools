@@ -5900,3 +5900,10 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - Functions that moved behind a shared half must stay in the nets that found them by their own text: F66(b) derived lock-takers from `waitLock` in the body, and `qaUploadPart` and `removeExpiredQaAudio` dropped out of it when the lock moved into `audioPartPut_` and `audioCleanupRun_`. The net now follows those two.
 - A constant followed by a comment ending in ";" is read past its own line by `c23ConstCtx_`. Put the comment above the constant.
 - `coaching-rec-*` draws a real one-second tone in the composer, a send in progress, an item from a QA review and the player. It caught the keep-until line under AA on the dark praise card.
+
+## 28post follow-ons Batch 4 — documents and lookups (2026-12-31)
+
+- `ed3Boot_` now gives the page a picture reader and a canvas over node's `canvas` (`ed3Pictures_`): jsdom loads no images, so every drive of a finished copy would wait for ever at the redraw. A picture that cannot be read answers `onerror`, as a browser does.
+- The FO-26-79 drive never hands pdf-lib the broken picture itself, since that would hang the run: it watches what reaches `embedPng`. The hang, and that Chromium redraws the same broken file, were seen with `probe.mjs`.
+- A function that gains a helper or a constant fails every sandbox that lists functions by name; most of the first run's failures were that, not defects.
+- A finding can be half right. "A checkbox with no handles" was the PDF's own checkbox; the label spill beside it was real (a 44px label in boxes 10 to 29px wide).

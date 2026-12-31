@@ -11,6 +11,16 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-31 — 28post follow-ons Batch 4 (documents and lookups)
+
+Adds NO operator state. Both apps change: push Team Tools and the handbook app, with a New version of each. **What people will notice:**
+- Insurance lookup: typing Medicare or Medicaid is never searched as the other, and "medicade" is searched as Medicaid.
+- Admin → Config → Reference data tables: a payor upload's preview lists which columns are items and which are information, and warns of an item column whose header has no readable code. The next upload of each table is the time to look at that list.
+- An OOP Order entered by hand says in the email that the delivery area was not checked.
+- Coaching: a praise card shows its call note, screenshot and QA review, not only its recording.
+- Employee Docs: Verify and the certificate of an older document whose text names an image by its web address now say the image is not covered, where they said it was verified. A template with such an image is refused when it is saved. In the issue form, Preview says the document cannot be issued with it.
+- The PDF viewer, printed copies and the card reader try jsDelivr, then unpkg. If the network team keeps a list of allowed sites, add unpkg.com.
+
 ## 2026-12-31 — FO-28-99 (a lost recordings list no longer costs the audio)
 
 Adds NO operator state to set: a trailing `ListedAs` column on `QaUploadParts` and `CoachingAudioParts`, made by the app and filled in on the first nights after the deploy.
