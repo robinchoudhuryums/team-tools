@@ -5889,6 +5889,11 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - `coaching-handbook-chapter-*` and `coaching-chapter-drawer-*` draw a chapter in the picker and in the drawer; they set the section list, since the shared fixture's tree has none of these chapters.
 - The 45-days-on run caught what a Wednesday hid: the R17 Team Punches test draws "today", and an activity flag is no longer drawn on a weekend. It now expects the flag on a working day and none on a weekend, by the viewer's own date (a run late on a US Sunday is already Monday in India).
 
+## FO-28-99 — a lost recordings list (2026-12-31)
+
+- Both keep-windows are 0 in the drive, so every message that goes, goes as an abandoned upload: a recording removed for its age would have hidden the defect.
+- The first sheet write of a clean-up run is now the `ListedAs` mark (column 12 of the pieces' tab), in a lock of its own; a pin on "the first lock" means that one.
+
 ## 28post Batch D — a call recording on a coaching item (2026-12-31)
 
 - `bdCtx_` is `qa1Ctx_` (QA's fake mailbox and sheets) with a Coaching tab and its own ledger beside it, so the shared piece functions run against the same mailbox the QA tests use. `qa1Ctx_` now also hands out `mkSheet`.
