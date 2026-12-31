@@ -66235,6 +66235,9 @@ test('28post BD: the nightly clean-up takes what is past its time and what nobod
   assert.ok(c.log[0] === 'gate:removeExpiredCoachingAudio' && c.log.indexOf('outcome:CoachingAudioCleanup:ok') >= 0);
   assert.ok(/audit:CoachingAudioCleanup:keepDays=90; recordings=2; abandonedUploads=1; messages=8; failed=0; left=0; noDate=1$/.test(c.log.filter((x) => /^audit/.test(x)).join()), c.log.filter((x) => /^audit/.test(x)).join());
   assert.ok(!c.log.some((x) => /QaUploadParts|QaRecordings/.test(x)), 'QA\'s tabs are never touched');
+  // The plan itself never calls a named recording abandoned (the re-check before a delete is a second guard, not the rule).
+  const part = (id, ms) => { const r = c.ledger._rows[1].slice(); r[0] = id; r[6] = ms; return r; }, A = 'cau-' + 'a'.repeat(32), B = 'cau-' + 'b'.repeat(32);
+  assert.deepStrictEqual(hJ(c.coachAudioCleanupPlan_([{ audioKey: A, status: 'open' }], [part(A, now - 9 * D), part(B, now - 9 * D)], now, 90, 2)), { expire: [], unreadable: 0, abandoned: [B] });
   // A store that lost its Coaching tab is not a store with no items.
   delete c.tabs.Coaching; c.at(now + 400 * D);
   assert.throws(() => c.removeExpiredCoachingAudio(), /Coaching tab is missing/);

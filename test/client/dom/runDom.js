@@ -6962,7 +6962,7 @@ test('28post BD DOM: a file dropped on the open drawer is taken — audio as the
   h.read('coachOpenDrawer_')({ qaFileId: 'q1' });
   assert.ok(/links to the QA recording/.test(h.$('#coach-aud-slot').textContent) && !h.$('[data-coach-aud-pick]'));
   h.window.coachAudFile_(bdFile_(h, 10)); await h.go();
-  assert.ok(!h.$('#coach-aud-slot audio'));
+  assert.ok(!h.$('#coach-aud-slot audio') && h.read('COACH_DRAWER').aud === null && /already links to its QA recording/.test(h.document.body.textContent), 'nor is one kept to be sent');
 });
 
 test('28post BD DOM: a card plays its recording on demand, praise included — fetched piece by piece, let go of on close, and a late piece of a closed one paints nothing; a card says how long it is kept (driven)', async () => {
@@ -6988,7 +6988,9 @@ test('28post BD DOM: a card plays its recording on demand, praise included — f
   asked.length = 0;
   h.click('[data-coach-aud="c1"]'); await h.go();
   assert.deepStrictEqual(asked, ['c10'], 'closed: the next piece is not asked for');
-  assert.strictEqual(h.urls.made, 1);
+  ans = (id, i) => { h.read('coachCloseAudio_')(); return { success: true, b64: 'AAAA', chunks: 1, chunkIndex: i, mime: 'audio/mpeg' }; };
+  h.click('[data-coach-aud="c1"]'); await h.go();
+  assert.strictEqual(h.urls.made, 1, 'nor is a whole one that came late held in the browser');
 });
 
 // Batch H: a stand-in pdf.js — `pages` pages of 612x792 points, drawing nothing.
